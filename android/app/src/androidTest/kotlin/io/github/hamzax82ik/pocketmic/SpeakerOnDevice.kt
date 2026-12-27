@@ -119,7 +119,8 @@ abstract class SpeakerOnDevice {
         var button: AccessibilityNodeInfo? = null
         until("the button \"$words\"") {
             button = nodes().firstOrNull { it.text?.toString()?.trim() == words }
-            while (button?.isClickable == false) button = button?.parent
+            // The old copy of a switch may still say "chosen", and a chosen side cannot be pressed.
+            while (button?.isClickable == false) button = button?.parent?.takeIf { it.refresh() }
             button != null
         }
         assertTrue("$words cannot be pressed", button!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
