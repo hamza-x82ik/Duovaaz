@@ -103,7 +103,11 @@ private class MeasuringSpeaker(private val drift: Double, private val say: (Stri
         thread(isDaemon = true) { describe() }
     }
 
-    fun open(): SoundOut = synchronized(lock) { Device().also { device = it } }
+    /** Called by the thread that plays. In the app it gets Android's priority for sound, see AudioOutput. */
+    fun open(): SoundOut {
+        Thread.currentThread().priority = Thread.MAX_PRIORITY
+        return synchronized(lock) { Device().also { device = it } }
+    }
 
     fun stop() {
         stopped = true

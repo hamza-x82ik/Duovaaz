@@ -24,7 +24,10 @@ async function scenario(name, port, { drift = 0, link = false, play }) {
     if (link) { proxy = relay(port + 1000, port); uri = uri.replace(`p=${port}`, `p=${port + 1000}`); }
     phone = run(java, ["-cp", senderLib, "MainKt", "speaker", uri, "--host", "127.0.0.1", "--drift", String(drift)]);
     await waitFor(phone, /^EVENT ready/, 30000);
-    /** The program confirms each command with the time at which it was done. */
+    /**
+     * The program confirms each command with the time at which it was done. The other program can be faster than
+     * this confirmation. So whoever waits for an effect looks for it from before the command.
+     */
     const tell = async (who, command) => {
       const since = Date.now();
       who.child.stdin.write(command + "\n");
@@ -125,8 +128,9 @@ const first = [
       const restored = Date.now();
       await waitFor(phone, /^STATE PLAYING muted=true/, 15000, restored);
       await sleep(3000);
+      const before = Date.now();
       const unmute = await tell(phone, "unmute");
-      const back = await playing(unmute, 15000);
+      const back = await playing(before, 15000);
       await sleep(8000);
       const end = Date.now();
       await sleep(1500);
@@ -147,17 +151,18 @@ results.push(...await Promise.all([
       await waitFor(phone, /^STATE INVITED/);
       await sleep(700);
       check(captures().length === 0, "the laptop captured sound before the phone accepted");
-      const accepted = await tell(phone, "accept");
-      const live = await playing(accepted);
+      await tell(phone, "accept");
+      const live = await playing();
       await sleep(7000);
       const end = Date.now();
       const unplugged = await tell(laptop, "unplug a");
-      await phase("NeedsSource", unplugged);
-      await waitFor(phone, /^STATE NO_SOURCE/, 5000, unplugged);
+      await phase("NeedsSource", end);
+      await waitFor(phone, /^STATE NO_SOURCE/, 5000, end);
       await sleep(3000);
       check(captures().join() === "a", "the laptop chose another source by itself");
+      const before = Date.now();
       const approved = await tell(laptop, "approve b");
-      const back = await playing(approved);
+      const back = await playing(before);
       await sleep(7000);
       const over = Date.now();
       const stopped = await tell(laptop, "stop");
