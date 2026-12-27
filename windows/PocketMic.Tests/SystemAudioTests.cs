@@ -113,11 +113,15 @@ public class SystemAudioTests
     {
         var audio = new FakeAudio { Playing = false };
         var frames = new List<short[]>();
+        var clock = Stopwatch.StartNew();
         var capture = new SoundCapture(audio, "speakers", () => 1, (_, f) => { lock (frames) frames.Add(f); }, (_, _) => { });
         await Task.Delay(2000, TestContext.Current.CancellationToken);
         lock (frames)
         {
-            Assert.InRange(frames.Count, 150, 210);            // about 200, less only if the machine paused
+            // One frame for every 10 ms that really passed. A busy machine can wake this test later than
+            // asked. Fewer frames are fine if the machine paused, but there is never more sound than time.
+            double time = clock.Elapsed.TotalMilliseconds / 10;
+            Assert.InRange(frames.Count, time - 50, time + 1);
             Assert.All(frames, f => Assert.All(f, v => Assert.Equal(0, v)));
         }
         audio.Playing = true;
