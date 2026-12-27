@@ -59,7 +59,7 @@ class SpeakerModeTest : SpeakerOnDevice() {
 
         tap("Stop")
         assertOver()
-        assertTrue(laptop.ends.last() == SessionReason(sharing.approved!!, "stopped"))
+        until("the laptop to hear of it") { laptop.ends.lastOrNull() == SessionReason(sharing.approved!!, "stopped") }
     }
 
     @Test

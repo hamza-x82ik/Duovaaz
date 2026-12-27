@@ -66,8 +66,9 @@ abstract class SpeakerOnDevice {
 
     /** Start on the phone, approval on the laptop, sound. */
     protected fun play(): String {
+        val before = sharing.requests.size                 // an earlier session of the same test
         tap("Start")
-        until("the request") { sharing.requests.isNotEmpty() }
+        until("the request") { sharing.requests.size > before }
         val session = sharing.requests.last()
         sharing.approved = session
         untilPlaying()
