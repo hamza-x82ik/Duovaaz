@@ -22,8 +22,11 @@
   a version with another key. docs/INSTALL_A32.md says which ones fit together. Uninstalling
   deletes the pairing. Releases with the permanent key will not have this problem.
 - After Unmute, the first moment of your voice can be missing: the phone waits until it can prove that
-  the sound is new. In simulations this was about 0.02 to 0.07 seconds, and 0.2 to 0.25 on a phone that does not
-  tell how old its sound is, because the recording then starts again. Not yet measured on a real phone.
+  the sound is new. In simulations this was about 0.02 to 0.07 seconds. Not yet measured on a real phone.
+- A phone that never tells when its sound was recorded cannot be used: after about a second the app mutes and says
+  "This phone can't tell if the sound is new". That is on purpose. If another app records at the same time, sound from
+  before the Unmute can still arrive, and the app has no way to notice it. According to its source,
+  Android 13 always tells a time once sound arrives, but only a test on the real phone shows it.
 - The age of the sound is as good as what Android says about it. Some phones only tell when the sound reached
   Android's audio system, a little after it was spoken. If your phone does that, the end of a muted word could
   still be heard. Step B4 of docs/A32_CHECKLIST.md checks this.

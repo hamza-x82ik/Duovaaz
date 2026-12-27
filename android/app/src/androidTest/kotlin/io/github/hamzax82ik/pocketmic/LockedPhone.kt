@@ -54,7 +54,7 @@ abstract class LockedPhone(notificationsAllowed: Boolean = true) {
         @Volatile private var stopped = false
         lateinit var onSilenced: (Boolean) -> Unit
         override val sampleRate = 48000
-        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit) {
+        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit) {
             this.onSilenced = onSilenced
             thread(name = "test-microphone", isDaemon = true) {
                 while (!stopped) { onFrame(ShortArray(480) { 4000 }); Thread.sleep(10) }

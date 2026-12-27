@@ -25,20 +25,21 @@ lock screen and a new card in the notification. Its pictures, tests and open poi
 An independent audit of `feature/native-ui` at `ab9f324` asked for changes. The corrections are on the branch
 `fix/independent-audit`: no sound from the muted time after Unmute, buttons of an old session do nothing,
 "Mic off" follows Android, stricter sound rules, less loss at the start, and Unmute stays in one line. The auditor's
-second look accepted all but one: muted sound that reached the app very late could still be sent. That is corrected
-too, and waits for a last look. Nothing is merged.
+second look accepted all but one: muted sound that reached the app very late could still be sent. The third look found
+one last way for that: if another app records too, a new start of the recording does not keep old sound out. Now only
+the phone's own recording time counts, and without it the app stays muted and says so. The auditor has approved that at commit `c7c091a`. Nothing is merged into `main`.
 
-The branch `feature/speaker-mode` builds on `3a55aed` and adds **Speaker mode**: the phone plays the sound of the PC.
-It is complete in both apps, but only tested with made-up sound, a pretend laptop and an emulator. Its results are
-in "Phase 7" below. Nothing is merged.
+The branch `feature/speaker-mode` adds **Speaker mode**: the phone plays the sound of the PC. It now contains the approved
+`c7c091a` as well, so it is the only branch with both corrected directions. It is only tested with made-up sound, a
+pretend laptop and an emulator. Its results are in "Phase 7" below.
 
-Results from GitHub Actions on 27 December 2026 for commit `dda61d7` of `fix/independent-audit`:
+Results from GitHub Actions on 27 December 2026 for commit `94c8cd5` of `fix/independent-audit`:
 
 | What | Result |
 |---|---|
 | Windows tests | 131 of 131 pass |
-| Phone screens, drawn on a computer | 24 of 24 tests pass |
-| Phone core tests | 92 of 92 pass, nine of them are the auditor's own |
+| Phone screens, drawn on a computer | 26 of 26 tests pass |
+| Phone core tests | 96 of 96 pass, nine of them are the auditor's own. The auditor's `SharedRestartProbe` runs only on request: no muted sound in all three cases, but two of them also ask for sound that the app refuses on purpose, see tests/independent/README.md |
 | End-to-end: phone code to Windows receiver over TCP and TLS | 6 of 6 scenarios pass, every 50 ms judged (simulated sound). **Can still fail now and then:** 4 of the 28 finished runs up to `65dbc0a` failed, because sound was lost in the first half second. That is rarer now, not gone, see KNOWN_ISSUES.md |
 | Start of the sound, one at a time (measured at `c2423db`, not changed since) | 0 of 90 starts lost sound (simulated) |
 | Start of the sound, six at a time on one machine (measured at `c2423db`) | Loss in 32 of 720 starts, before the correction 59 of 720. Above the limit: 7, before 22 (simulated) |
@@ -47,7 +48,7 @@ Results from GitHub Actions on 27 December 2026 for commit `dda61d7` of `fix/ind
 | Update from PocketMic to Duovaaz on the emulator | The paired laptop, its key and the settings stay (both builds with the same test key) |
 | Signed release app on the emulator | Signed with a throwaway key: starts, updates itself, an update with another key is refused. **The real key does not exist yet** |
 | Old name | Not left anywhere by mistake, and every name that protects data is still there |
-| App on an Android 13 emulator | 51 of 51 tests pass, and 4 more for the update: mute, stop and unlock on a phone locked with a PIN, unmute only with that PIN, hidden details, pairing, rotation, notifications off, TLS, encrypted storage, microphone, screen off, mute at every moment of the start, reconnection, quick restarts (simulated laptop, for the mute tests also a pretend microphone) |
+| App on an Android 13 emulator | 52 of 52 tests pass, and 4 more for the update: mute, stop and unlock on a phone locked with a PIN, unmute only with that PIN, hidden details, pairing, rotation, notifications off, TLS, encrypted storage, microphone, screen off, mute at every moment of the start, reconnection, quick restarts (simulated laptop, for the mute tests also a pretend microphone) |
 | Windows app | Starts on a GitHub machine, window opens, port answers. Not tested with a sound device |
 | Microsoft Store package | Unsigned, test identity. A test-signed copy installs, starts and uninstalls without leftovers on a GitHub machine. Microsoft's certification kit: all required checks pass, one optional check fails, verdict REVIEW, see docs/STORE.md. **Nothing submitted**, the open points are listed there |
 | Known flaws in libraries | None found in the NuGet and OSV databases |

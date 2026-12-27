@@ -19,30 +19,35 @@ interface SoundBuffer {
  * Reads a [SoundBuffer] and knows before which moment nothing was recorded. It never estimates:
  * the moment at which a read returns proves nothing, because sound can be on its way for long.
  *
- * Only two things count as a proof:
- * - The start of the recording. Nothing in it is older.
- * - The time that the device gives for a sample. But when a full buffer has lost sound, the sound that
- *   still waits looks newer than it is. So this time counts only if the buffer was empty while the
- *   device answered, and had not been full since it was empty before.
+ * Only one thing counts as a proof: the time that the device gives for a sample. But when a full buffer
+ * has lost sound, the sound that still waits looks newer than it is. So this time counts only if the
+ * buffer was empty while the device answered, and had not been full since it was empty before.
+ *
+ * The start of the recording proves nothing. If another app uses the microphone too, the hardware simply
+ * goes on, and sound from before the start can arrive after it. Android does not tell an app
+ * reliably whether it has the microphone alone.
  *
  * Sound arrives in the order in which it was recorded. So a proof for one sample also holds for all
- * that follow, and without a new proof the last one stays. A device that never tells the time
- * therefore needs a new start after each Unmute. [CaptureLoop] does that.
+ * that follow, and without a new proof the last one stays. On a device that never tells the time,
+ * nothing is ever proven.
  */
 class BufferReader(private val source: SoundBuffer, private val now: () -> Long = System::nanoTime) {
     private var taken = 0L
     private var emptyAt = 0L                               // the buffer was empty after this many samples
-    private var proven = now()                             // for the next sample and all that follow
+    private var proven = unknown()                         // for the next sample and all that follow
 
     /** Nothing from the last [read] was recorded before this moment. */
     var recordedSince = proven
         private set
 
+    /** So long ago that it proves nothing: a hundred years. */
+    private fun unknown() = now() - Long.MAX_VALUE / 3
+
     /** Call this just before each start of the recording. It has to throw away what was in the buffer. */
     fun started() {
         taken = 0
         emptyAt = 0
-        proven = now()
+        proven = unknown()
         recordedSince = proven
     }
 
@@ -68,7 +73,7 @@ class BufferReader(private val source: SoundBuffer, private val now: () -> Long 
                 count += rest
             }
             if (time == null) {
-                // Just after a start the device knows the time only now. An older time is always believed.
+                // Too late for a proof. But an older time is always believed.
                 source.recordedAt(next)?.let { if (it - proven < 0) proven = it }
             } else if (nothingLost && stillEmpty && time - now() <= 0) {
                 proven = time                              // a time after the end of the read is impossible

@@ -2,7 +2,8 @@
 # Whoever adds or removes a test changes the number here. That way no test disappears unnoticed.
 
 # Phone core, on any computer. DelayProbe and the four classes called Audit are the reviewer's own tests.
-core BufferReaderTest 9
+# SharedRestartProbe is not in this list, see tests/independent/README.md.
+core BufferReaderTest 10
 core CaptureLoopTest 10
 core DeadlineAudit 2
 core DelayProbe 2
@@ -15,6 +16,7 @@ core ProtocolTest 8
 core ReadBoundaryAudit 1
 core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
+core SharedMicrophoneTest 3
 core SpeakerClientTest 20
 core SpeakerDeadlineTest 11
 core SpeakerMuteTest 15
@@ -22,12 +24,12 @@ core StartupAudit 2
 
 # Screens drawn on a computer
 preview ButtonFitTest 1
-preview HomeFactsTest 6
+preview HomeFactsTest 7
 preview LockPageTest 3
 preview MatrixAudit 1
 preview MeterBallisticsTest 5
 preview ScreenTest 4
-preview SessionCardTest 4
+preview SessionCardTest 5
 preview SpeakerFactsTest 8
 preview SpeakerScreenTest 8
 
@@ -53,7 +55,7 @@ windows SystemAudioTests 12
 windows WindowTests 6
 
 # On an Android 13 emulator
-app MuteAtStartTest 12
+app MuteAtStartTest 13
 app OldButtonsTest 9
 app OnDeviceTest 8
 notifications-off NotificationsOffTest 1

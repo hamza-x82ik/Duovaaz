@@ -17,6 +17,7 @@
 | "Audio output in use" on the laptop | Another program has taken the output for itself alone. Close it or choose another output. |
 | Connected and live, but the voice app hears nothing | Select **CABLE Output** in that app. Check Windows Settings, Privacy & security, Microphone. Run *Test microphone path*. |
 | It stops when the screen is off | Set the app's battery use to *Unrestricted*. |
+| "This phone can't tell if the sound is new" | The phone does not say when its sound was recorded. Something from before your Unmute could be in it, so the app muted by itself. Tap *Unmute* to try again. If it comes back, close other apps that use the microphone, then press *Stop* and *Start*. |
 | "Interrupted" on the phone | A call or another app is using the microphone. It continues by itself afterwards. |
 | Bluetooth: laptop cannot be reached | Pair in the system settings, keep Duovaaz running on the PC, and select the laptop in the phone app. Diagnostics must show *Bluetooth: Ready*. |
 | Bluetooth sound breaks up | Turn off *High quality*. Bluetooth headphones share the same radio, so try without them. |

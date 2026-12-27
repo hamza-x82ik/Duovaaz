@@ -37,7 +37,7 @@ class BufferReaderTest {
                     0 -> s.phone.delayNs = random.nextLong(600_000_000)
                     1 -> s.phone.tellsTime = !s.phone.tellsTime
                     2 -> s.phone.pass(random.nextLong(400_000_000))        // the reader is held up
-                    3 -> if (random.nextInt(8) == 0) { s.phone.restart(); s.reader.started() }
+                    3 -> if (random.nextInt(8) == 0) { s.phone.restart(hardwareGoesOn = random.nextBoolean()); s.reader.started() }
                     else -> s.phone.pass(random.nextLong(3_000_000))
                 }
                 assertSafe("$rate Hz, seed $seed, step $step", s.read())
@@ -77,29 +77,49 @@ class BufferReaderTest {
     }
 
     @Test
-    fun `a device that never tells the time proves only its start`() {
-        for (rate in RATES) {
+    fun `a device that never tells the time proves nothing, not even with a new start`() {
+        for (rate in RATES) for (shared in listOf(false, true)) {
             val s = Setup(rate).apply { phone.tellsTime = false }
-            val start = s.phone.now
-            repeat(30) { assertSafe("$rate Hz", s.read()) }
-            assertEquals(start, s.reader.recordedSince)
-            s.phone.restart()
+            repeat(30) { s.read() }
+            assertNothingProven("$rate Hz", s.reader)
+            s.phone.restart(hardwareGoesOn = shared)
             s.reader.started()
-            val again = s.phone.now
-            assertSafe("$rate Hz, after a new start", s.read())
-            assertEquals(again, s.reader.recordedSince)
+            repeat(30) { s.read() }
+            assertNothingProven("$rate Hz, after a new start", s.reader)
         }
+    }
+
+    /** Older than anything that this test ever recorded. */
+    private fun assertNothingProven(what: String, reader: BufferReader) =
+        assertTrue("$what: ${reader.recordedSince} was claimed", reader.recordedSince < 0)
+
+    @Test
+    fun `after a new start, sound from before looks exactly like new sound`() {
+        // Why no start can be a proof: the app sees the same in both cases. Only the real age differs.
+        fun seen(delayMs: Long): Pair<List<Long>, Double> {
+            val phone = PretendAndroid(48000).apply { delayNs = delayMs * 1_000_000; tellsTime = false }
+            phone.pass(1_000_000_000)                      // another app has been recording for a while
+            phone.restart(hardwareGoesOn = true)
+            val start = phone.now
+            val block = ShortArray(480)
+            val seen = List(50) { phone.source.take(block, 0, 480, wait = true); phone.now }
+            return seen to (phone.times.first() - start) / 1e6
+        }
+        val (fast, fastAge) = seen(0)
+        val (slow, slowAge) = seen(320)
+        assertEquals("every read ends at the same moment", fast, slow)
+        assertEquals("but one of them delivers older sound", 320.0, fastAge - slowAge, 0.1)
     }
 
     @Test
     fun `sound that was still on its way at a new start keeps its age`() {
-        for (rate in RATES) for (delay in listOf(5, 60, 149, 151, 320, 1000)) {
-            val s = Setup(rate)
+        for (rate in RATES) for (delay in listOf(5, 60, 149, 151, 320, 1000)) for (known in listOf(true, false)) {
+            val s = Setup(rate).apply { phone.tellsTime = known }
             s.phone.delayNs = delay * 1_000_000L
             repeat(20) { s.read() }
             s.phone.restart(hardwareGoesOn = true)
             s.reader.started()
-            repeat(20) { assertSafe("$rate Hz, $delay ms", s.read()) }
+            repeat(20) { assertSafe("$rate Hz, $delay ms, tells the time: $known", s.read()) }
         }
     }
 
@@ -115,7 +135,7 @@ class BufferReaderTest {
         }) { ms * 1_000_000 }
         reader.started()
         reader.read(ShortArray(480))
-        assertEquals("only the start is proven", 1000L, reader.recordedSince / 1_000_000)
+        assertNothingProven("a time from a buffer that was not empty", reader)
     }
 
     @Test

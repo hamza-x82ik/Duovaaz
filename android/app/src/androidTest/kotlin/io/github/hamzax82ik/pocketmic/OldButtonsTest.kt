@@ -62,7 +62,7 @@ class OldButtonsTest {
         @Volatile var stopped = false
         @Volatile var started = false
         override val sampleRate = 48000
-        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit) {
+        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit) {
             started = true
             thread(name = "test-microphone", isDaemon = true) {
                 while (!stopped) {

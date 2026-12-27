@@ -47,6 +47,7 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     var state: SessionState by mutableStateOf(SessionState.Stopped(null))
     var muted by mutableStateOf(false)
     var silenced by mutableStateOf(false)
+    var unproven by mutableStateOf(false)
     var microphoneOn by mutableStateOf(false)
     var released by mutableStateOf(true)
     var warning by mutableStateOf<Warning?>(null)
@@ -82,7 +83,7 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     }
 
     override val facts get() = instead
-        ?: if (speaker) speakerFacts(playback, laptop.orEmpty(), output, warning) else homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart)
+        ?: if (speaker) speakerFacts(playback, laptop.orEmpty(), output, warning) else homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart, unproven)
     override val inSession get() = state !is SessionState.Stopped || playback.isActive
     override fun level() = if (speaker) sampleLevel() else sampleLevel() + gainDb
 
@@ -107,11 +108,12 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
         }
     }
     fun connected() { state = if (muted) SessionState.Muted("HP ZBook") else SessionState.Live("HP ZBook") }
-    override fun mute() { if (speaker) { playback = playback.copy(muted = true); return }; muted = true; if (state is SessionState.Live) connected() }
-    override fun unmute() { if (speaker) { playback = playback.copy(muted = false); return }; muted = false; if (state is SessionState.Muted) connected() }
+    override fun mute() { if (speaker) { playback = playback.copy(muted = true); return }; unproven = false; muted = true; if (state is SessionState.Live) connected() }
+    override fun unmute() { if (speaker) { playback = playback.copy(muted = false); return }; unproven = false; muted = false; if (state is SessionState.Muted) connected() }
     override fun stop() { if (speaker) playback = SpeakerStatus() else end(SessionState.Stopped(null)) }
     fun end(how: SessionState.Stopped) {
         state = how
+        unproven = false
         muted = false
         silenced = false
         microphoneOn = false

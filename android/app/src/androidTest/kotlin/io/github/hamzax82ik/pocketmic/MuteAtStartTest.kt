@@ -1,6 +1,7 @@
 package io.github.hamzax82ik.pocketmic
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -64,12 +65,14 @@ class MuteAtStartTest {
         lateinit var onFrame: (ShortArray) -> Unit
         lateinit var onSilenced: (Boolean) -> Unit
         lateinit var onFailed: () -> Unit
+        lateinit var onUnproven: () -> Unit
         override val sampleRate = 48000
 
-        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit) {
+        override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit) {
             this.onFrame = onFrame
             this.onSilenced = onSilenced
             this.onFailed = onFailed
+            this.onUnproven = onUnproven
             started = true
             thread(name = "test-microphone", isDaemon = true) {
                 while (!stopped) {
@@ -117,12 +120,16 @@ class MuteAtStartTest {
     }
 
     private val screen = object : Surface {
-        private fun find(vararg texts: String): AccessibilityNodeInfo? {
+        private fun find(vararg texts: String) = find { it.trim() in texts }
+
+        fun shows(words: String) = find { words in it } != null
+
+        private fun find(wanted: (String) -> Boolean): AccessibilityNodeInfo? {
             val waiting = ArrayDeque(listOfNotNull(automation.rootInActiveWindow))
             while (waiting.isNotEmpty()) {
                 val node = waiting.removeFirst()
                 node.refresh()                             // Android may hand out an old copy
-                if (node.text?.toString().orEmpty().trim() in texts) return node
+                if (wanted(node.text?.toString().orEmpty())) return node
                 for (i in 0 until node.childCount) node.getChild(i)?.let { waiting += it }
             }
             return null
@@ -363,6 +370,27 @@ class MuteAtStartTest {
         ActivityScenario.launch(MainActivity::class.java).use { assertOrdinaryStart(count = 1) }
     }
 
+    /** The phone does not tell how old its sound is. Then the app mutes, says so on both sides, and Unmute tries again. */
+    @Test
+    fun soundOfUnknownAgeMutesVisiblyUntilUnmute() = ActivityScenario.launch(MainActivity::class.java).use {
+        MicService.start(context)
+        until("live") { MicService.state.value is SessionState.Live }
+        until("sound") { audio().size > 20 }
+        microphones[0].onUnproven()
+        until("the muted state") { MicService.state.value is SessionState.Muted }
+        assertTrue(MicService.unproven.value && MicService.muted.value)
+        until("the laptop to know it") { laptop.frames.any { it.type == MessageType.MUTE } }
+        until("the reason on the screen") { screen.shows("so none is sent") }
+        until("the reason in the notification") {
+            "Try Unmute" in notifications.activeNotifications.single().notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        }
+        Thread.sleep(200)                                  // frames that were already on their way
+        laptop.frames.clear()
+        assertOnlyFreshSoundAfterUnmute(screen)
+        assertFalse("the reason is over", MicService.unproven.value)
+        assertTrue(MicService.state.value is SessionState.Live)
+    }
+
     @Test
     fun lateReportsOfTheOldMicrophoneChangeNothing() = ActivityScenario.launch(MainActivity::class.java).use {
         MicService.start(context)
@@ -380,9 +408,11 @@ class MuteAtStartTest {
         old.say(SECRET)
         old.onSilenced(true)
         old.onFailed()
+        old.onUnproven()
         Thread.sleep(300)
         assertEquals("level of the old microphone", -100f, MicService.levelDb.value)
         assertFalse("message of the old microphone", MicService.silenced.value)
+        assertFalse("message of the old microphone", MicService.unproven.value)
         assertTrue("${MicService.state.value}", MicService.state.value is SessionState.Connecting)
         opening.countDown()
         until("the muted state") { MicService.state.value is SessionState.Muted }

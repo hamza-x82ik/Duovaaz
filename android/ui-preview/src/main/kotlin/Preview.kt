@@ -78,6 +78,7 @@ private val screens: Map<String, SampleBackend.(Navigator) -> Unit> = linkedMapO
     "live, too loud" to { live(); sampleLevel = { -1f } },
     "live, quiet" to { live(); sampleLevel = { -56f } },
     "muted" to { live(); mute() },
+    "muted, age unknown" to { live(); mute(); unproven = true },
     "interrupted" to { live(); silenced = true },
     "reconnecting" to { live(); state = SessionState.Reconnecting("") },
     "reconnecting, muted" to { live(); muted = true; state = SessionState.Reconnecting("") },

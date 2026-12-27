@@ -17,6 +17,8 @@ kotlin {
         kotlin.srcDir("src/testShared/kotlin")
         // The reviewer's own tests, exactly as delivered. See tests/independent/README.md.
         kotlin.srcDir("../../tests/independent/core")
+        // Its cases without a recording time cannot pass on purpose. The README there says why.
+        if (providers.gradleProperty("probe").isPresent) kotlin.srcDir("../../tests/independent/probe")
         if (providers.gradleProperty("measure").isPresent) kotlin.srcDir("../../tests/independent/measure")
     }
     compilerOptions {
