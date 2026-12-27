@@ -149,6 +149,9 @@ jobs:
           wait $first
       - name: Run the scenarios
         run: node tests/e2e/run.mjs
+      - name: Run the scenarios of Speaker mode
+        if: success() || failure()
+        run: node tests/e2e/speaker.mjs
 
   android-13:
     # Four emulators at the same time: for the app, locked with a PIN, for updates, and for Speaker mode.

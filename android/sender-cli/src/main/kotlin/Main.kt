@@ -16,8 +16,10 @@ import kotlin.system.exitProcess
  *
  * Usage: sender-cli PAIRING_URI SECONDS [RATE] [--mute-at S] [--unmute-at S] [--host H] [--trace FILE]
  * --trace writes down when everything happened, see tests/e2e/startup.mjs.
+ * With the word "speaker" first it tests the other direction, see SpeakerMain.kt.
  */
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "speaker") return speakerMain(args.drop(1))
     fun option(name: String) = args.indexOf(name).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
     val offer = args.getOrNull(0)?.let { PairingOffer.parse(it) }
     val seconds = args.getOrNull(1)?.toIntOrNull()

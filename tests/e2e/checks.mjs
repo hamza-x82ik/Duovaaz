@@ -186,6 +186,30 @@ export function checkSilence(rows, { from, to, minMs = 1000, what = "silence", r
   return { seconds: (to - from) / 1000 };
 }
 
+/** Nothing at all may be heard, whatever the state is. For the time after Stop and before consent. */
+export function checkNothingHeard(rows, { from, to, minMs = 500, what = "nothing" }) {
+  check(to - from >= minMs, `${what}: only ${to - from} ms to judge, at least ${minMs} ms are needed`);
+  checkNumbers(rows, what);
+  const blocks = blocksBetween(rows, from, to);
+  checkCoverage(rows, blocks, from, to, what);
+  const loud = blocks.filter((b) => b.peakDb >= LIMITS.silenceDb);
+  check(loud.length === 0, `${what}: ${loud.length} blocks were heard (${loud.slice(0, 4).map(show).join("; ")})`);
+  return { blocks: blocks.length };
+}
+
+/**
+ * Every pulse of sound must be heard once, later than it was captured. Both times are from the same
+ * clock. Returns the delays of the software in milliseconds, sorted.
+ */
+export function checkDelays(sent, heard, { least = 10, maxMs }) {
+  check(sent.length >= least, `delay: only ${sent.length} pulses were sent, at least ${least} are needed`);
+  check(heard.length === sent.length, `delay: ${sent.length} pulses were sent and ${heard.length} heard`);
+  const delays = sent.map((at, i) => heard[i] - at).sort((a, b) => a - b);
+  check(delays[0] > 0, `delay: a pulse was heard ${-delays[0]} ms before it was sent`);
+  check(delays.at(-1) <= maxMs, `delay: ${delays.at(-1)} ms, at most ${maxMs} ms are allowed (${delays.join(" ")})`);
+  return delays;
+}
+
 // ---------- One rule for each kind of scenario ----------
 
 /** A stream without any planned interruption. */

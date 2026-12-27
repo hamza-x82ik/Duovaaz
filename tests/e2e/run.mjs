@@ -1,58 +1,13 @@
 // End-to-end test: the real Windows receiver and the real phone-side code talk
 // over TCP and TLS. Only the microphone (synthetic tone) and the sound card
 // (measuring test sink) are replaced. Scenarios run in parallel.
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { checkMute, checkRecovery, checkStream } from "./checks.mjs";
+import { check, java, receiverExe, relay, run, senderLib, sleep, waitFor } from "./tools.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const receiverExe = path.join(root, "windows/PocketMic.Cli/bin/Release/net10.0-windows10.0.19041.0/duovaaz-cli.exe");
-const senderLib = path.join(root, "android/sender-cli/build/install/sender-cli/lib/*");
-const java = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, "bin/java") : "java";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const seconds = Number(process.env.E2E_SECONDS ?? 30);
-
-function run(command, args, env = {}) {
-  const child = spawn(command, args, { env: { ...process.env, ...env } });
-  const lines = [];
-  let rest = "";
-  const take = (chunk) => {
-    const parts = (rest + chunk).split(/\r?\n/);
-    rest = parts.pop();
-    for (const text of parts) lines.push({ time: Date.now(), text });
-  };
-  child.stdout.on("data", take);
-  child.stderr.on("data", take);
-  const exited = new Promise((r) => child.on("exit", r).on("error", (e) => { lines.push({ time: Date.now(), text: String(e) }); r(-1); }));
-  return { child, lines, exited };
-}
-
-async function waitFor(process, pattern, ms = 20000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) {
-    const hit = process.lines.find((l) => pattern.test(l.text));
-    if (hit) return hit;
-  }
-  throw new Error(`No line matched ${pattern}:\n${process.lines.map((l) => l.text).join("\n")}`);
-}
-
-/** A TCP relay that can be cut, to imitate Wi-Fi dropping out. */
-function relay(from, to) {
-  let sockets = [], up = true;
-  const server = net.createServer((a) => {
-    if (!up) return a.destroy();
-    const b = net.connect(to, "127.0.0.1");
-    for (const s of [a, b]) { s.setNoDelay(true); s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy(); }); }
-    a.pipe(b); b.pipe(a);
-    sockets.push(a, b);
-  }).listen(from, "127.0.0.1");
-  return { cut() { up = false; sockets.forEach((s) => s.destroy()); sockets = []; }, restore() { up = true; }, close() { this.cut(); server.close(); } };
-}
-
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 async function scenario(name, port, { rate = 48000, extra = [], link = false, during = async () => {}, verify }) {
   const data = mkdtempSync(path.join(tmpdir(), "pocketmic-e2e-"));

@@ -1,7 +1,7 @@
 // Tests of the rules in checks.mjs. Run them with: node --test tests/e2e/checks.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CheckFailed, checkMute, checkRecovery, checkStream } from "./checks.mjs";
+import { CheckFailed, checkDelays, checkMute, checkNothingHeard, checkRecovery, checkStream } from "./checks.mjs";
 
 const live = 100_000, end = live + 30_000;
 const mute = live + 8000, unmute = live + 16_000;
@@ -291,4 +291,23 @@ test("a row without blocks is a failed check, not a crash", () => {
     r[12].blocks = blocks;
     rejects(stream, r, /row 12 has no blocks/);
   }
+});
+
+test("a single block of sound after Stop is rejected", () => {
+  const quiet = rows(() => true);
+  const span = { from: live + 5000, to: live + 9000 };
+  assert.equal(checkNothingHeard(quiet, span).blocks >= 76, true);
+  quiet[6].blocks[4].peakDb = -60;
+  assert.throws(() => checkNothingHeard(quiet, span), /1 blocks were heard/);
+  assert.throws(() => checkNothingHeard(rows(() => true), { from: live, to: live + 100 }), /only 100 ms to judge/);
+  assert.throws(() => checkNothingHeard(rows(() => true).slice(0, 7), span), /blocks were measured/);
+});
+
+test("delays need every pulse, in the right order and in time", () => {
+  const sent = Array.from({ length: 12 }, (_, i) => live + i * 1000), heard = sent.map((t, i) => t + 100 + i);
+  assert.equal(checkDelays(sent, heard, { maxMs: 200 })[0], 100);
+  assert.throws(() => checkDelays(sent, heard.slice(1), { maxMs: 200 }), /12 pulses were sent and 11 heard/);
+  assert.throws(() => checkDelays(sent, heard.map((t) => t - 150), { maxMs: 200 }), /before it was sent/);
+  assert.throws(() => checkDelays(sent, heard.map((t, i) => (i === 5 ? t + 200 : t)), { maxMs: 200 }), /at most 200 ms/);
+  assert.throws(() => checkDelays(sent.slice(0, 3), heard.slice(0, 3), { maxMs: 200 }), /only 3 pulses/);
 });

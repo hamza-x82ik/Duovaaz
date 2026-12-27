@@ -108,7 +108,8 @@ async Task<int> RunReceiver()
     int? port = int.TryParse(Option("--port"), out int p) ? p : null;
     TestSink? sink = null;
     var trace = Option("--trace") is null ? null : new EventTrace();
-    using var host = new ReceiverHost(port: port, createOutput: testSink ? pipeline => sink = new TestSink(pipeline) : null);
+    var tone = testSink && args.Contains("--test-tone") ? new TestTone(Console.WriteLine) : null;
+    using var host = new ReceiverHost(port: port, createOutput: testSink ? pipeline => sink = new TestSink(pipeline) : null, systemAudio: tone);
     var settings = host.Settings;
     if (float.TryParse(Option("--gain"), out float gain)) settings = settings with { GainDb = gain };
 
@@ -129,6 +130,8 @@ async Task<int> RunReceiver()
             };
             host.Server.FrameArrived = number => trace.Add("arrived", number, (long)(host.Server.CurrentSession?.Buffer.DepthMs ?? 0));
         }
+        // The checks expect the level of the tone itself.
+        if (tone is not null) settings = settings with { SendLevel = 100, BluetoothEnabled = false };
         Console.WriteLine("TEST SINK: audio is measured, not played.");
     }
     else
@@ -145,6 +148,7 @@ async Task<int> RunReceiver()
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
     if (int.TryParse(Option("--seconds"), out int seconds)) stop.CancelAfter(TimeSpan.FromSeconds(seconds));
     host.Start();
+    if (tone is not null) SpeakerTest.Run(host, tone, Console.WriteLine, stop.Token);
     await Task.Delay(500);
 
     foreach (var a in TcpTransport.LocalAddresses()) Console.WriteLine($"Address: {a.Address}:{host.WiFi.Port}  ({a.Adapter})");
@@ -168,7 +172,7 @@ async Task<int> RunReceiver()
             await Task.Delay(sink is null ? 1000 : 100, stop.Token);
             if (sink is not null)
             {
-                foreach (string line in sink.TakeReports()) Console.WriteLine(line);
+                foreach (string line in sink.TakeReports()) if (tone is null) Console.WriteLine(line);
                 continue;
             }
             if (host.Server.CurrentSession is not { } s) continue;
