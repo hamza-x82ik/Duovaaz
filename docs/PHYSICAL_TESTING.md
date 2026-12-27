@@ -13,6 +13,7 @@ stop devices from seeing each other.
 - Do not switch off Windows Defender, Smart App Control or Play Protect. If one of
   them blocks Duovaaz, stop, take a photo and write it down.
 - Use headphones, not speakers. Speakers can cause a loud whistle.
+- This guide is about the microphone. For Speaker mode follow part C of [A32_CHECKLIST.md](A32_CHECKLIST.md).
 - Never send anyone the QR code, the 6-digit code or a photo of them.
 
 ## Part 1: Can the PC run it? (2 minutes)

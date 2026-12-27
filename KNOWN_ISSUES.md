@@ -44,6 +44,9 @@
   - Picture and sound of films are not brought together. The delay on real devices is not measured yet, and
     Bluetooth headphones add their own.
   - It works over Wi-Fi or a hotspot, not over Bluetooth. Bluetooth headphones on the phone are fine.
+  - The app asks Android for the phone speaker or the headphones, but does not check at the start whether Android really
+    follows. The independent reviewer noted this. It has to be tried with real headphones, see C9 to C11 in
+    docs/A32_CHECKLIST.md.
   - After a lost connection the PC records again by itself for up to 60 seconds, because both users had agreed to this session.
 - If Android itself ends the microphone's service in the very moment in which the status changes, the notification
   could stay although the microphone is off. Found by reading the code, not reproduced. In Speaker mode this is corrected.

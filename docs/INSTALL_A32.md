@@ -24,7 +24,7 @@ on a real phone yet.
 
   | Old file | Same test key? | What to do |
   |---|---|---|
-  | `016da58` or `ab9f324` in its name | Yes | Skip step 3 and install over it. Pairing and settings should stay. This was tested on an emulator with other builds, not on a real phone |
+  | `016da58`, `ab9f324`, `355026a`, `3a55aed` or `29261e1` in its name | Yes | Skip step 3 and install over it. Pairing and settings should stay. This was tested on an emulator with other builds, not on a real phone |
   | Any other name, or the app is still called PocketMic | No | Android refuses. Do step 3 first. **That deletes the pairing and the settings** |
   | You do not know | | Try step 4. If Android refuses, nothing is lost or changed. Then do step 3 |
 
@@ -86,7 +86,7 @@ Only if you can tick this box:
 To see which version is installed, open Settings, **Apps**, **Duovaaz** and scroll to the end:
 `0.1.0+COMMIT`.
 
-After a new installation, Duovaaz opens with "Use this phone as your laptop's microphone". The app does not ask for
+After a new installation, Duovaaz opens with "Use this phone as your laptop’s microphone or speaker". The app does not ask for
 anything yet. It asks for the camera when you scan the code, and for the microphone and
 notifications when you tap **Start** the first time.
 

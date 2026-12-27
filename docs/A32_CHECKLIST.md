@@ -18,7 +18,7 @@ App: commit `COMMIT`. Date: __________ Android: ______ One UI: ______
 
 | Nr. | Do this | Pass if | Result |
 |---|---|---|---|
-| A1 | Open Duovaaz | You see "Use this phone as your laptop's microphone". Nothing is cut off | |
+| A1 | Open Duovaaz | You see "Use this phone as your laptop’s microphone or speaker". Nothing is cut off | |
 | A2 | Switch the phone between light and dark mode | The app follows, all words are easy to read | |
 | A3 | Settings, Display, Font size and style: largest size. Open Duovaaz | All buttons can still be reached, if needed by scrolling. Set the size back | |
 | A3b | Settings, Display, Screen zoom: largest, and the largest font size together. Open Duovaaz | No word is broken in the middle. Set both back | |
@@ -121,8 +121,34 @@ appears. Samsung may show only small icons: tap the icon or swipe down to see th
 If B27 fails: Settings, Apps, Duovaaz, Battery, **Unrestricted**. Try again and write down both
 results.
 
+## Part C: Speaker mode, the phone plays the sound of the PC (30 minutes)
+
+VB-CABLE is not needed here. Both devices are in the same Wi-Fi, or the PC uses the phone's hotspot. Turn the PC's own
+speakers down in Windows. Choose **Speaker** in both programs. Set a low volume on the phone first.
+
+| Nr. | Do this | Pass if | Result |
+|---|---|---|---|
+| C1 | Choose **Speaker** on the phone and on the PC | Nothing plays, nothing starts by itself. Both say "Ready" | |
+| C2 | Play music on the PC. Tap **Start** on the phone and wait 10 seconds | "Waiting". You hear **nothing** before somebody agrees on the PC | |
+| C3 | On the PC: **Review request**, read the question, **Start sharing** | Music on the phone, "Playing" there and "Sharing" on the PC | |
+| C4 | Play a video in which somebody counts aloud. Tap **Mute**, wait 5 seconds, tap **Unmute**. Repeat it ten times | Silence at once. After Unmute the counting goes on **now**. No number from the muted time is heard | |
+| C5 | Stop. Tap **Start**, tap **Mute** at once, agree on the PC, then tap **Unmute** | Silence until you unmute, and nothing from before it | |
+| C6 | Stop. On the PC press **Start sharing**. On the phone wait until the question goes away by itself (one minute) | Nothing plays. The PC says that the invitation was not accepted | |
+| C7 | The same again, but tap **Play** on the phone in time | Music on the phone | |
+| C8 | Tap **Stop** on the phone. Start again and press **Stop sharing** on the PC | Silence at once, both times. The notification goes away | |
+| C9 | While music plays, connect wired headphones, then Bluetooth headphones, and choose them in **Volume and output** | The sound comes out where the app says it does. Write down each pair | |
+| C10 | Start a new session while the headphones are already connected | Not even a short sound from the phone's own speaker | |
+| C11 | Pull the headphones out during music | "Paused". The phone's speaker stays silent until you choose it | |
+| C12 | Have someone call you, then hang up | The music pauses and comes back. The caller does not hear it | |
+| C13 | Lock the phone during music. Tap **Mute**, then **Unmute** | Mute works without a PIN, Unmute asks for it | |
+| C14 | Mute, switch the phone's Wi-Fi off for 10 seconds and on again, then unmute | "Reconnecting", then still muted. After Unmute only new sound | |
+| C15 | Play for 15 minutes with the screen off | No gaps, no crackling. If not, write down when | |
+| C16 | Stop. Choose **Microphone** in both programs, tap **Start** and speak. Then change back to **Speaker** at once. Three times | Never both at the same time. The green microphone dot is gone in Speaker mode | |
+| C17 | Play a video and watch the lips | Write down whether the sound is late, once with the phone's speaker, once with each headphone. There is no pass or fail | |
+
 ## Most important
 
+If **C2, C4, C5, C6, C10 or C11** fails, stop using Speaker mode and report it first.
 If **B4, B9, B10, B13, B16d, B19 or B21** fails, stop using the app and report it first. These points
 protect your microphone and your privacy.
 
@@ -130,5 +156,6 @@ protect your microphone and your privacy.
 
 On an Android 13 emulator with a PIN and a simulated laptop: muting and stopping without a PIN,
 unmuting only with the right PIN, hidden details, rotation, large text, reconnection while muted
-and the screen turning off. Not covered: a fingerprint, Samsung's lock screen, a real microphone,
-a real PC and long times in the background.
+and the screen turning off. For Speaker mode also consent, late answers, muted sound that arrives late, a call of the
+emulator and quick changes between the two directions. Not covered: a fingerprint, Samsung's lock screen, a real microphone,
+real headphones, a real PC and long times in the background.
