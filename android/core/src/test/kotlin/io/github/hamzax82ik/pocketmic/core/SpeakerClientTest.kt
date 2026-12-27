@@ -119,6 +119,7 @@ class SpeakerClientTest {
         until("invited") { phase == SpeakerPhase.INVITED }
         client.decline(ONE)
         until("declined") { laptop.ends.contains(SessionReason(ONE, "declined")) }
+        assertNull("the user knows about the own no", client.status.ended)
         assertFalse(client.accept(ONE))
 
         val session = client.request()!!

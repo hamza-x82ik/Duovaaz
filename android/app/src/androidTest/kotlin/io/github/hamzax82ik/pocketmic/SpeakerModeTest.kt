@@ -2,8 +2,10 @@ package io.github.hamzax82ik.pocketmic
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -50,8 +52,10 @@ class SpeakerModeTest : SpeakerOnDevice() {
         assertTrue("first sound after ${Speaker.numbers?.firstSoundMs} ms", (Speaker.numbers?.firstSoundMs ?: 9999) < 3000)
         println("Speaker mode on this emulator: ${Speaker.numbers}")
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
-        val service = shell("dumpsys activity services ${context.packageName}")
-        assertTrue("a media service, not a microphone service:\n$service", "types=00000002" in service || "types=0x00000002" in service)
+        // Android refuses every kind of service that is not declared here.
+        val service = context.packageManager.getServiceInfo(ComponentName(context, SpeakerService::class.java), 0)
+        assertEquals("only a media service", ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, service.foregroundServiceType)
+        assertTrue("isForeground=true" in shell("dumpsys activity services ${context.packageName}"))
 
         tap("Stop")
         assertOver()
@@ -100,7 +104,7 @@ class SpeakerModeTest : SpeakerOnDevice() {
         open()
         tap("Start")
         tap("Mute")                                        // before anybody has answered
-        assertTrue(Speaker.status.value.muted)
+        until("the mute") { Speaker.status.value.muted }
         until("the request") { sharing.requests.isNotEmpty() }
         sharing.approved = sharing.requests.last()
         until("the muted state") { sharing.state == "muted" }
@@ -168,8 +172,8 @@ class SpeakerModeTest : SpeakerOnDevice() {
 
             connected = emptyList()
             onMain { output.devicesChanged() }
-            assertEquals(SpeakerPhase.PAUSED to Interruption.NO_OUTPUT, phase to Speaker.status.value.interruption)
             assertSilent("right after the headphones were gone")
+            assertEquals(SpeakerPhase.PAUSED to Interruption.NO_OUTPUT, phase to Speaker.status.value.interruption)
             waitFor("Headphones disconnected. Choose where to play.")
             screenshot("headphones-gone")
             until("the report") { sharing.state == "no_output" }

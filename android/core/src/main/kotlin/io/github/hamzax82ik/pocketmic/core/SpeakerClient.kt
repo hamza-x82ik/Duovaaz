@@ -320,7 +320,9 @@ class SpeakerClient(
         hold = null
         interruptions.clear()
         deadline = null
-        ended = if (reason == "stopped" || reason == "replaced") null else SpeakerEnd(reason, message)
+        // Nobody has to be told about an own Stop or an own no.
+        val expected = reason == "stopped" || reason == "replaced" || reason == "declined" && tell
+        ended = if (expected) null else SpeakerEnd(reason, message)
         releaseLink()
     }
 

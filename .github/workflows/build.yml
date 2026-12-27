@@ -247,6 +247,7 @@ jobs:
           }
           failed=0
           run speaker $app.SpeakerModeTest || failed=1
+          run speaker-locked $app.SpeakerLockTest || failed=1     # before the call, which leaves a card of its own
           # A real call from the emulator's own exchange, when the test asks for it.
           wait_for() { for i in $(seq 1 60); do $adb shell ls /data/local/tmp/$1 > /dev/null 2>&1 && return; sleep 0.5; done; }
           $adb shell rm -f /data/local/tmp/call-now /data/local/tmp/hang-up-now
@@ -254,7 +255,6 @@ jobs:
           run speaker-call $app.SpeakerCallTest || failed=1
           run speaker-leave $app.SpeakerRestartTest#leave || failed=1
           run speaker-back $app.SpeakerRestartTest#comeBack || failed=1
-          run speaker-locked $app.SpeakerLockTest || failed=1
           exit $failed
       # The last version that was called PocketMic is commit 1e43b58.
       - name: Update from PocketMic to Duovaaz keeps the paired laptop
