@@ -150,6 +150,10 @@ class SwitchDirectionTest {
             onMain { Speaker.stop() }
             assertEquals("sound after Stop", 0f, Speaker.level())
             until("the end of playback") { Speaker.session == null }
+            // The phone remembers where it found its laptop. A real one has one address for both directions,
+            // but here there are two pretend ones. Without this line, the microphone would call the wrong one.
+            assertEquals("the remembered laptop", sharing.laptop.port, store.load()?.port)
+            store.rememberAddress("127.0.0.1", receiver.port)
             MicService.start(context)                      // at once
         }
         live((VOICE + 4).toShort())
