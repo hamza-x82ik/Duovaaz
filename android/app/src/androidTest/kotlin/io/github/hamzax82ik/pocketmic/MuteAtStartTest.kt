@@ -179,6 +179,15 @@ class MuteAtStartTest {
 
     private fun say(value: Short) = synchronized(this) { speech = value }
 
+    /**
+     * Forgets the sound of the session that was just stopped. Its last frame can still be on the way to the laptop,
+     * and would then count as sound of the next session. STOP is always the last message of a session.
+     */
+    private fun forgetTheOldSession() {
+        until("the last message of the old session") { laptop.frames.lastOrNull()?.type == MessageType.STOP }
+        laptop.frames.clear()
+    }
+
     private fun startWithHeldMicrophone(count: Int = 1) {
         opening = CountDownLatch(1)
         MicService.start(context)
@@ -253,7 +262,7 @@ class MuteAtStartTest {
     @Test
     fun theLastOfManyQuickTapsCounts() = ActivityScenario.launch(MainActivity::class.java).use {
         for ((round, taps) in listOf(2, 3, 4, 5).withIndex()) {
-            laptop.frames.clear()
+            if (round > 0) forgetTheOldSession()
             say(SECRET)
             startWithHeldMicrophone(round + 1)
             repeat(taps) { i ->
@@ -328,7 +337,7 @@ class MuteAtStartTest {
         until("the muted state") { MicService.state.value is SessionState.Muted }
         MicService.stop(context)
         until("stop") { MicService.state.value is SessionState.Stopped }
-        laptop.frames.clear()
+        forgetTheOldSession()
         laptop.hellos.clear()
         assertOrdinaryStart(count = 2)
     }
@@ -364,7 +373,7 @@ class MuteAtStartTest {
         old.say(SECRET)
         assertEquals("level after Stop", -100f, MicService.levelDb.value)
 
-        laptop.frames.clear()
+        forgetTheOldSession()
         startWithHeldMicrophone(count = 2)
         notification.press("Mute")
         until("the button to change", 3000) { notification.shown() == "Unmute" }
