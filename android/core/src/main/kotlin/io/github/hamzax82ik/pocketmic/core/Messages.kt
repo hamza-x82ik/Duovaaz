@@ -49,6 +49,54 @@ data class Ping(val id: Long, val reply: Boolean)
 @Serializable
 data class ErrorInfo(val code: String, val message: String, val retry: Boolean)
 
+// Speaker mode, protocol/v2.md.
+
+@Serializable
+class SpeakerHello(
+    val version: Int,
+    val mode: String,
+    val deviceId: String,
+    val deviceName: String,
+    val auth: AuthInfo,
+    val resume: String? = null,
+)
+
+@Serializable
+class SpeakerReady(val version: Int, val mode: String, val receiverName: String)
+
+/** ASK and ACCEPT. */
+@Serializable
+data class SessionName(val session: String)
+
+@Serializable
+data class StartSound(
+    val session: String, val stream: Long, val codec: String, val sampleRate: Int, val channels: Int, val frameMs: Int,
+)
+
+@Serializable
+data class Mark(val session: String, val mark: Long)
+
+/** HOLD and END. */
+@Serializable
+data class SessionReason(val session: String, val reason: String)
+
+/** What the phone does with the sound. The numbers are only for the diagnostics. */
+@Serializable
+data class Report(
+    val session: String,
+    val state: String,
+    val muted: Boolean,
+    val output: String,
+    val volume: Int,
+    val bufferMs: Int = 0,
+    val outputMs: Int = 0,
+    val firstSoundMs: Int = 0,
+    val lost: Long = 0,
+    val underflows: Long = 0,
+    val droppedMs: Int = 0,
+    val ppm: Int = 0,
+)
+
 object Messages {
     private val json = Json { ignoreUnknownKeys = true }
 
