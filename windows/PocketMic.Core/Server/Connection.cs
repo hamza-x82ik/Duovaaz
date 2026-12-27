@@ -16,6 +16,7 @@ internal abstract class Connection(SslStream tls, string deviceId, string device
     private long _pingSentAt;
     private double _roundTripMs;
 
+    protected SslStream Tls => tls;
     public string DeviceId => deviceId;
     public string DeviceName => deviceName;
     public TransportKind Transport => kind;
@@ -101,7 +102,7 @@ internal abstract class Connection(SslStream tls, string deviceId, string device
     private Task SendPingAsync(long id, bool reply, CancellationToken ct) =>
         SendAsync(MessageJson.Encode(MessageType.Ping, new PingMessage(id, reply), MessageJson.Default.PingMessage), ct);
 
-    public async Task SendAsync(byte[] frame, CancellationToken ct)
+    public virtual async Task SendAsync(byte[] frame, CancellationToken ct)
     {
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try { await tls.WriteAsync(frame, ct).ConfigureAwait(false); }

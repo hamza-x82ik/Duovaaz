@@ -88,6 +88,9 @@ class SpeakerLockTest : LockedPhone() {
         wake()
         waitFor("Playing")
         assertLaptopIsNotNamed()
+        openCard("Playing")
+        assertLaptopIsNotNamed()
+        checkButtons("Mute", "Stop")
         screenshot("speaker-notification")
         tap("Mute")
         until("the mute") { status.muted }

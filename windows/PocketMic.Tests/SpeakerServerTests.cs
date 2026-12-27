@@ -55,9 +55,10 @@ public sealed class SpeakerServerTests : IAsyncLifetime
         Assert.True(condition(), "timed out");
     }
 
-    private async Task<Phone> Hello(string kind = "credential", string? value = null, string? mode = "speaker", int version = 2, int? port = null, string? resume = null)
+    private async Task<Phone> Hello(string kind = "credential", string? value = null, string? mode = "speaker", int version = 2, int? port = null, string? resume = null, int receiveBuffer = 1 << 20)
     {
-        var phone = await Phone.OpenAsync(port ?? _tcp.Port, _identity.Fingerprint);
+        // Room for seconds of sound: a test that does not read for a moment must not slow down the sender.
+        var phone = await Phone.OpenAsync(port ?? _tcp.Port, _identity.Fingerprint, receiveBuffer);
         phone.SpeakerMode = true;
         var hello = new HelloMessage(version, "p", "Test phone", new AuthInfo(kind, value ?? _credential), "pcm16", 48000, 1, 10, false)
             { Mode = mode, Resume = resume };
@@ -65,9 +66,9 @@ public sealed class SpeakerServerTests : IAsyncLifetime
         return phone;
     }
 
-    private async Task<Phone> Connect(string? resume = null)
+    private async Task<Phone> Connect(string? resume = null, int receiveBuffer = 1 << 20)
     {
-        var phone = await Hello(resume: resume);
+        var phone = await Hello(resume: resume, receiveBuffer: receiveBuffer);
         var ready = await phone.Expect(MessageType.Ready, MessageJson.Default.SpeakerReadyMessage);
         Assert.Equal((2, "speaker"), (ready.Version, ready.Mode));
         await Until(() => _sharing.Status.PhoneReachable);
@@ -94,6 +95,20 @@ public sealed class SpeakerServerTests : IAsyncLifetime
             Assert.Equal(i, SoundHeader.Parse(frame.Payload.Span, 960, out var _).Sequence);
         }
         Assert.Equal(0, _sharing.Status.Numbers.Dropped);
+    }
+
+    /// <summary>A phone that vanishes in the middle of a write must not hold the laptop.</summary>
+    [Fact]
+    public async Task A_phone_that_stops_reading_can_be_disconnected()
+    {
+        await using var phone = await Connect(receiveBuffer: 4096);
+        await Share(phone);
+        await Until(() => _sharing.Status.Numbers.Dropped > 5);   // all buffers are full, so the write waits
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _server.ForgetDevice();
+        await Until(() => !_sharing.Status.PhoneReachable);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
+        Assert.Equal(0, _audio.Open);
     }
 
     private static async Task<string> ErrorOf(Phone phone)

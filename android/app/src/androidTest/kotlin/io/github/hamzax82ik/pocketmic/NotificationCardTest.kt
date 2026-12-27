@@ -3,7 +3,6 @@ package io.github.hamzax82ik.pocketmic
 import android.app.Notification
 import android.app.NotificationManager
 import io.github.hamzax82ik.pocketmic.core.SessionState
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,13 +21,7 @@ class NotificationCardTest : LockedPhone() {
         waitFor("Mic is live")
     }
 
-    private fun openCard() {
-        waitFor("Expand")
-        val card = find("Mic is live").place()
-        // Other notifications have the same small arrow.
-        tap(all("Expand").map { it.place() }.minBy { abs(it.centerY() - card.centerY()) })
-        waitFor("Stop")
-    }
+    private fun openCard() = openCard("Mic is live")
 
     @Test
     fun theCardMutesAndStopsOnTheLockScreen() {

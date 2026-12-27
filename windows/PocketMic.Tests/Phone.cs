@@ -12,9 +12,10 @@ internal sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
 {
     private readonly FrameReader _reader = new(tls);
 
-    public static async Task<Phone> OpenAsync(int port, byte[] fingerprint)
+    public static async Task<Phone> OpenAsync(int port, byte[] fingerprint, int receiveBuffer = 0)
     {
         var tcp = new TcpClient { NoDelay = true };
+        if (receiveBuffer > 0) tcp.ReceiveBufferSize = receiveBuffer;
         await tcp.ConnectAsync(IPAddress.Loopback, port);
         var tls = new SslStream(tcp.GetStream(), false,
             (_, cert, _, _) => SHA256.HashData(cert!.GetRawCertData()).SequenceEqual(fingerprint));

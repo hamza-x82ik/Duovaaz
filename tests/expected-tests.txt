@@ -43,7 +43,7 @@ windows ServerTests 12
 windows SetupTests 8
 windows SoundControlTests 13
 windows SpeakerFactsTests 6
-windows SpeakerServerTests 10
+windows SpeakerServerTests 11
 windows SpeakerSharingTests 21
 windows SpeakerWindowTests 7
 windows StorageTests 14

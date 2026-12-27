@@ -1,12 +1,12 @@
 # Shares a made-up tone for 15 minutes, to see whether delay, memory or handles grow. The rules are
-# those of the short test. Too slow for every push, so it runs only when this test itself changes.
+# those of the short test. Too slow for every push, so it runs only when this test or the sending changes.
 name: Speaker mode, 15 minutes
 
 on:
   workflow_dispatch:
   push:
     branches: ["feature/speaker-mode"]
-    paths: ["tests/e2e/speaker.mjs", ".github/workflows/speaker-long.yml"]
+    paths: ["tests/e2e/speaker.mjs", ".github/workflows/speaker-long.yml", "windows/PocketMic.Core/Speaker/**", "windows/PocketMic.Core/Server/SpeakerConnection.cs"]
 
 permissions:
   contents: read
@@ -20,9 +20,15 @@ concurrency:
 
 jobs:
   long:
-    name: Windows to phone code, 15 minutes
+    name: Windows to phone code, 15 minutes (${{ matrix.clock }})
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { clock: same clock, only: the phone asks }
+          - { clock: slower clock, only: slower }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -40,4 +46,4 @@ jobs:
       - run: node tests/e2e/speaker.mjs
         env:
           E2E_SECONDS: 900
-          E2E_ONLY: "the phone asks|slower"
+          E2E_ONLY: ${{ matrix.only }}

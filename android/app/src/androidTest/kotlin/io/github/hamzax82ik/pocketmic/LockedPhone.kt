@@ -19,6 +19,7 @@ import io.github.hamzax82ik.pocketmic.core.Ready
 import io.github.hamzax82ik.pocketmic.core.SessionState
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,8 +101,12 @@ abstract class LockedPhone(notificationsAllowed: Boolean = true) {
         shell("input keyevent KEYCODE_SLEEP")
         until("the screen to go off") { !power.isInteractive }
         shell("input keyevent KEYCODE_WAKEUP")
-        shell("wm dismiss-keyguard")
-        until("the unlocked phone") { !keyguard.isKeyguardLocked }
+        // Android ignores the request while it is still busy with turning the screen off. So ask until it worked.
+        until("the unlocked phone") {
+            shell("wm dismiss-keyguard")
+            Thread.sleep(300)
+            !keyguard.isKeyguardLocked
+        }
     }
 
     protected fun unlockForTheNextRound() {
@@ -268,6 +273,15 @@ abstract class LockedPhone(notificationsAllowed: Boolean = true) {
         var found: AccessibilityNodeInfo? = null
         until("\"$words\" on the screen") { found = all(words).firstOrNull(); found != null }
         return found!!
+    }
+
+    /** Android shows a notification closed if there are others. Opened, it has our buttons. */
+    protected fun openCard(title: String) {
+        waitFor("Expand")
+        val card = find(title).place()
+        // Other notifications have the same small arrow.
+        tap(all("Expand").map { it.place() }.minBy { abs(it.centerY() - card.centerY()) })
+        waitFor("Stop")
     }
 
     protected fun tap(words: String) = tap(find(words).place())
