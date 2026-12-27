@@ -233,6 +233,69 @@ class RecordedWhileMutedTest {
         assertOnlyFresh("after a hanging write")
     }
 
+    // ---------- The age is unknown, or larger than expected ----------
+
+    /**
+     * A late piece of sound at every place around the Unmute. [recordedMs] is when its first sample was recorded,
+     * counted from the Unmute, and [arrivesMs] when the device hands it over. Returns whether it was accepted.
+     */
+    private fun late(rate: Int, recordedMs: Double, arrivesMs: Long, tellsTime: Boolean): Boolean {
+        val s = session(rate)
+        var clock = System.nanoTime()
+        var told: Long? = clock
+        var held = 0L
+        val reader = BufferReader(object : SoundBuffer {
+            override fun take(into: ShortArray, offset: Int, count: Int, wait: Boolean) = if (wait) count.also { clock += held } else 0
+            override fun recordedAt(sample: Long) = told
+        }) { clock }
+        reader.started()
+        clock += 5_000_000
+        reader.read(ShortArray(rate / 100))                // a normal read before: 5 ms old
+        Thread.sleep(2)
+        s.setMuted(false)
+        val unmuted = System.nanoTime()                    // a moment after the real one, so this is strict
+        val recorded = unmuted + (recordedMs * 1e6).toLong()
+        clock = maxOf(clock, minOf(recorded, unmuted))
+        held = maxOf(0, unmuted + arrivesMs * 1_000_000 - clock)
+        told = if (tellsTime) recorded else null
+        val muted = recordedMs < 0
+        val sound = ShortArray(rate / 100) { if (muted) SECRET else FRESH }
+        reader.read(ShortArray(rate / 100))
+        val accepted = s.offer(sound, reader.recordedSince)
+        assertTrue(s.offer(ShortArray(rate / 100) { FRESH }))
+        until("the fresh frame") { audio().isNotEmpty() }
+        assertOnlyFresh("$rate Hz, recorded $recordedMs ms, arrived $arrivesMs ms after the Unmute, tells the time: $tellsTime")
+        return accepted
+    }
+
+    @Test
+    fun `late sound is judged by the moment of recording at every distance from the unmute`() {
+        for (rate in RATES) for (arrives in listOf(10L, 99L, 101L, 249L, 251L, 400L, 5000L)) {
+            for (recorded in listOf(-1000.0, -300.0, -39.0, -31.0, -10.0, -5.0, -1.0, -0.5)) {
+                assertFalse("$rate Hz, $recorded ms", late(rate, recorded, arrives, tellsTime = true))
+                assertFalse("$rate Hz, $recorded ms, no time", late(rate, recorded, arrives, tellsTime = false))
+            }
+            assertTrue("$rate Hz: sound from right after the Unmute is good", late(rate, 0.0, arrives, tellsTime = true))
+            assertFalse("$rate Hz: without a proof it is not", late(rate, 0.0, arrives, tellsTime = false))
+        }
+    }
+
+    @Test
+    fun `a device that stops telling its time sends nothing old and recovers`() {
+        for (rate in RATES) {
+            val lost = speak(rate, delayMs = 40, tellsTime = { round -> round % 2 == 0 }) { 0 }
+            println("UNMUTE rate=$rate deviceDelayMs=40 timeOnlySometimes firstFreshFrameMs=$lost")
+        }
+    }
+
+    @Test
+    fun `a delay that grows suddenly lets nothing old through`() {
+        for (rate in RATES) {
+            speak(rate, delayMs = 10, laterDelayMs = 320) { 0 }
+            speak(rate, delayMs = 10, laterDelayMs = 320, tellsTime = { false }) { 0 }
+        }
+    }
+
     // ---------- What must still work ----------
 
     @Test
@@ -269,15 +332,25 @@ class RecordedWhileMutedTest {
      * The sound needs [delayMs] to reach the buffer. A full buffer keeps the old sound, as in Android.
      */
     private class SimulatedMicrophone(
-        private val rate: Int, private val delayMs: Long, private val tellsTime: Boolean, private val saidAt: (Long) -> Short,
+        private val rate: Int, @Volatile var delayMs: Long, @Volatile var tellsTime: Boolean, private val saidAt: (Long) -> Short,
     ) : SoundBuffer {
         private val begin = System.nanoTime()
-        private val capacity = rate * 80 / 1000
+        override val capacity = rate * 80 / 1000
         private val waiting = ArrayDeque<Pair<Short, Long>>()
         private var recorded = 0L
         private var stored = 0L
         private var lastStored = 0L to begin
         @Volatile var stopped = false
+        val starts = AtomicLong()
+
+        /** Like Android: what was recorded before does not come out anymore, and positions count from 0. */
+        @Synchronized fun restart() {
+            if (starts.getAndIncrement() == 0L) return
+            waiting.clear()
+            stored = 0
+            recorded = maxOf(recorded, (System.nanoTime() - begin) * rate / 1_000_000_000 + 1)
+            lastStored = 0L to time(recorded)
+        }
 
         private fun time(sample: Long) = begin + sample * 1_000_000_000 / rate
         private fun fill() {
@@ -288,7 +361,7 @@ class RecordedWhileMutedTest {
                 lastStored = stored++ to at
             }
         }
-        override fun take(into: ShortArray, offset: Int, count: Int, wait: Boolean): Int {
+        @Synchronized override fun take(into: ShortArray, offset: Int, count: Int, wait: Boolean): Int {
             fill()
             while (wait && waiting.size < count && !stopped) { LockSupport.parkNanos(500_000); fill() }
             val n = minOf(count, waiting.size)
@@ -301,10 +374,12 @@ class RecordedWhileMutedTest {
     }
 
     /** Speech, mutes and unmutes in real time. Returns how much fresh sound was lost after each unmute. */
-    private fun speak(rate: Int, delayMs: Long, tellsTime: Boolean, stallMs: (Int) -> Long): List<Long> {
+    private fun speak(
+        rate: Int, delayMs: Long, laterDelayMs: Long = delayMs, tellsTime: (Int) -> Boolean = { true }, stallMs: (Int) -> Long,
+    ): List<Long> {
         val s = session(rate, muted = false)
         val secret = CopyOnWriteArrayList<LongArray>()     // from, to
-        val microphone = SimulatedMicrophone(rate, delayMs, tellsTime) { at ->
+        val microphone = SimulatedMicrophone(rate, delayMs, tellsTime(0)) { at ->
             if (secret.any { at >= it[0] && at < it[1] }) SECRET else FRESH
         }
         val firstAccepted = CopyOnWriteArrayList<Long>()
@@ -312,14 +387,14 @@ class RecordedWhileMutedTest {
         val stall = AtomicLong()
         val recorder = object : Recorder {
             private val reader = BufferReader(microphone)
-            override fun start() = reader.started()
+            override fun start() { reader.started(); microphone.restart() }
             override fun read(buffer: ShortArray): Int {
                 if (microphone.stopped) return -1
                 stall.getAndSet(0).let { if (it > 0) Thread.sleep(it) }
                 return reader.read(buffer)
             }
             override fun recordedSince() = reader.recordedSince
-            override fun stop() { microphone.stopped = true }
+            override fun stop() = Unit
             override fun release() = Unit
         }
         val loop = CaptureLoop(recorder, rate, { null })
@@ -333,6 +408,8 @@ class RecordedWhileMutedTest {
                 val interval = longArrayOf(System.nanoTime(), Long.MAX_VALUE)
                 secret += interval
                 stall.set(stallMs(round))
+                microphone.tellsTime = tellsTime(round)
+                if (round % 2 == 1) microphone.delayMs = laterDelayMs
                 Thread.sleep(43L + 11 * round)
                 interval[1] = System.nanoTime()
                 s.setMuted(false)
@@ -346,14 +423,14 @@ class RecordedWhileMutedTest {
             s.stop()
             assertTrue(loop.awaitReleased(2000))
         }
-        assertOnlyFresh("$rate Hz, delay $delayMs ms, tells its time: $tellsTime")
+        assertOnlyFresh("$rate Hz, delay $delayMs ms")
         return firstAccepted.toList()
     }
 
     @Test
     fun `sound waiting in the buffer of the device is not sent`() {
         for (rate in RATES) for (delay in listOf(0L, 25L)) {
-            val lost = speak(rate, delay, tellsTime = true) { 0 }
+            val lost = speak(rate, delay) { 0 }
             println("UNMUTE rate=$rate deviceDelayMs=$delay firstFreshFrameMs=$lost")
             assertTrue("fresh sound came too late: $lost ms", lost.sorted()[lost.size / 2] <= delay + 60)
         }
@@ -362,13 +439,13 @@ class RecordedWhileMutedTest {
     @Test
     fun `a busy phone sends nothing that waited in the full buffer`() {
         // Longer than the buffer, so it is full of muted sound when the reader comes back.
-        for (rate in RATES) speak(rate, delayMs = 25, tellsTime = true) { if (it % 2 == 0) 170 else 30 }
+        for (rate in RATES) speak(rate, delayMs = 25) { if (it % 2 == 0) 170 else 30 }
     }
 
     @Test
     fun `a device that does not tell its delay is treated carefully`() {
         for (rate in RATES) {
-            val lost = speak(rate, delayMs = 60, tellsTime = false) { 0 }
+            val lost = speak(rate, delayMs = 60, tellsTime = { false }) { 0 }
             println("UNMUTE rate=$rate deviceDelayMs=unknown firstFreshFrameMs=$lost")
         }
     }

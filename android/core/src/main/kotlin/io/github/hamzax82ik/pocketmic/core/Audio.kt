@@ -71,7 +71,7 @@ class FrameNote private constructor(
     /** No sample of the frame was recorded before this moment. */
     val recordedSince: Long,
 ) {
-    /** The session's answer: a part of the frame is from before the last Unmute. */
+    /** The session's answer: the user is not muted, but a part of the frame can be from before the last Unmute. */
     var tooOld = false
 
     companion object {

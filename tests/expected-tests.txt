@@ -1,17 +1,18 @@
 # How many tests must run, for each group and class. Read by tests/tools/check-results.mjs.
 # Whoever adds or removes a test changes the number here. That way no test disappears unnoticed.
 
-# Phone core, on any computer. The four classes called Audit are the reviewer's own tests.
-core BufferReaderTest 5
-core CaptureLoopTest 7
+# Phone core, on any computer. DelayProbe and the four classes called Audit are the reviewer's own tests.
+core BufferReaderTest 9
+core CaptureLoopTest 10
 core DeadlineAudit 2
+core DelayProbe 2
 core DiscoveryTest 3
 core MarkerAudit 2
 core MicSessionTest 18
 core MuteTimingTest 8
 core ProtocolTest 8
 core ReadBoundaryAudit 1
-core RecordedWhileMutedTest 12
+core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
 core StartupAudit 2
 

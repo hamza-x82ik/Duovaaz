@@ -111,7 +111,7 @@ class MicSession(
     fun offer(samples: ShortArray, recordedSince: Long = FrameNote.current()?.recordedSince ?: System.nanoTime()): Boolean =
         synchronized(muteGate) {
             if (recordedSince - openSince < 0) {
-                FrameNote.current()?.tooOld = true
+                FrameNote.current()?.tooOld = !muted
                 trace?.add("refused-old")
                 return false
             }

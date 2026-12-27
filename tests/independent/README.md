@@ -1,7 +1,7 @@
 # The reviewer's own tests
 
 Written by an independent reviewer for commit `ab9f324`. They showed that sound from a muted time
-could be sent after Unmute. **Do not change these files.** They are here exactly as delivered, so
+could be sent after Unmute. `core/DelayProbe.kt` came with the second look, at commit `355026a`. **Do not change these files.** They are here exactly as delivered, so
 that everybody can repeat the proof.
 
 | Files | Run |

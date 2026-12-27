@@ -6,6 +6,7 @@ import kotlin.concurrent.thread
 
 /** A microphone that is ready to record. The app implements it with Android's AudioRecord. */
 interface Recorder {
+    /** Can be called again after [stop]. Then nothing that was recorded before may come out anymore. */
     fun start()
 
     /** Waits for samples and returns how many there are, or a negative number after an error. */
@@ -29,7 +30,9 @@ interface Recorder {
  * error it opens the recorder again, but never after [stop]. It works without
  * Android, so all of this can be tested on a PC.
  *
- * A read can take long. So each frame gets a [FrameNote] that says how old its sound may be.
+ * A read can take long. So each frame gets a [FrameNote] that says how old its sound may be. If the
+ * session goes on refusing the frames as too old, the device cannot prove their age. Then the
+ * recording starts again, because nothing is older than its start.
  */
 class CaptureLoop(
     private var recorder: Recorder,
@@ -80,14 +83,31 @@ class CaptureLoop(
 
     private fun readUntilError(onFrame: (ShortArray) -> Unit) {
         try {
+            var tooOld = false
+            fun assembler() = FrameAssembler(sampleRate / 100) {
+                if (running) onFrame(it)
+                tooOld = FrameNote.current()?.tooOld == true
+            }
             if (running) recorder.start()
-            val assembler = FrameAssembler(sampleRate / 100) { if (running) onFrame(it) }
+            var assembler = assembler()
             val buffer = ShortArray(sampleRate / 100)
+            var lastGood = System.nanoTime()
+            var newStarts = 0
             while (running) {
                 val asked = System.nanoTime()
                 val count = recorder.read(buffer)
                 if (count < 0) return
                 if (running) assembler.add(buffer, count, recorder.recordedSince() ?: asked)
+                if (!tooOld) {
+                    lastGood = System.nanoTime()
+                    newStarts = 0
+                } else if (System.nanoTime() - lastGood > PATIENCE_NS) {
+                    if (++newStarts > MAX_NEW_STARTS) return
+                    recorder.stop()
+                    if (running) recorder.start()
+                    assembler = assembler()                // forgets a frame that was only half full
+                    lastGood = System.nanoTime()
+                }
             }
         } catch (_: IllegalStateException) {
             // The recorder could not start or was taken away. The caller decides what to do.
@@ -118,4 +138,12 @@ class CaptureLoop(
 
     /** Waits until the microphone is really free. Returns false if Android still holds it after this time. */
     fun awaitReleased(ms: Long): Boolean = released.await(ms, TimeUnit.MILLISECONDS)
+
+    private companion object {
+        /** Sound from before the Unmute arrives first, that is normal. This only decides when to give up waiting. */
+        const val PATIENCE_NS = 150_000_000L
+
+        /** If that does not help either, the user has to hear about it instead of seeing "Live" without sound. */
+        const val MAX_NEW_STARTS = 3
+    }
 }

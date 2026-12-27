@@ -66,12 +66,16 @@ class AudioCapture private constructor(
 
             override fun recordedAt(sample: Long): Long? {
                 if (record.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) != AudioRecord.SUCCESS) return null
+                // Counting on from an old time would be wrong, because the two clocks slowly drift apart.
+                if (System.nanoTime() - stamp.nanoTime > 1_000_000_000) return null
                 return stamp.nanoTime + (sample - stamp.framePosition) * 1_000_000_000 / record.sampleRate
             }
+
+            override val capacity get() = record.bufferSizeInFrames
         })
 
         override fun start() {
-            reader.started()                               // first: nothing can be older than this
+            reader.started()                               // first: Android empties its buffer after this
             record.startRecording()
         }
         override fun read(buffer: ShortArray) = reader.read(buffer)
