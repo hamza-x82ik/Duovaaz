@@ -16,7 +16,7 @@ internal static class Program
         using var single = new Mutex(true, @"Local\PocketMic.Receiver", out bool isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("Duovaaz is already running. Look for the microphone icon next to the clock.", "Duovaaz");
+            MessageBox.Show("Duovaaz is already running. Look for its icon next to the clock.", "Duovaaz");
             return;
         }
         try

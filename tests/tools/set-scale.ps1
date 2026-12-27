@@ -2,7 +2,7 @@
 Changes the scale of the first screen, for pictures on GitHub's Windows machines.
 Windows has no documented call for this. Do not run it on your own computer.
 #>
-param([Parameter(Mandatory)][int]$Steps)      # above the recommended scale: 0 = 100 %, 1 = 125 %, 2 = 150 %
+param([Parameter(Mandatory)][int]$Steps)      # above the recommended scale: 0 = 100 %, 1 = 125 %, 2 = 150 %, 4 = 200 %
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'Only for GitHub Actions.' }
 Add-Type -Namespace Native -Name Display -MemberDefinition @'
