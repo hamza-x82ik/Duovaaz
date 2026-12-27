@@ -10,10 +10,12 @@ core DiscoveryTest 3
 core MarkerAudit 2
 core MicSessionTest 18
 core MuteTimingTest 8
+core PlaybackBufferTest 8
 core ProtocolTest 8
 core ReadBoundaryAudit 1
 core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
+core SpeakerClientTest 20
 core StartupAudit 2
 
 # Screens drawn on a computer

@@ -32,6 +32,6 @@ dependencies {
 
 tasks.test {
     systemProperty("fixtures", rootDir.resolve("../protocol/fixtures/frames.json").path)
-    inputs.file(rootDir.resolve("../protocol/fixtures/frames.json"))
+    inputs.dir(rootDir.resolve("../protocol/fixtures"))
     maxParallelForks = 4
 }
