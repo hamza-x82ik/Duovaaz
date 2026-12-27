@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 24 December 2026, version 0.1.0 (unreleased).
+Last updated: 27 December 2026, version 0.1.0 (unreleased).
 
 What the words mean:
 
@@ -24,19 +24,20 @@ lock screen and a new card in the notification. Its pictures, tests and open poi
 
 An independent audit of `feature/native-ui` at `ab9f324` asked for changes. The corrections are on the branch
 `fix/independent-audit`: no sound from the muted time after Unmute, buttons of an old session do nothing,
-"Mic off" follows Android, stricter sound rules, less loss at the start, and Unmute stays in one line. They wait for
-the auditor's second look. Nothing is merged.
+"Mic off" follows Android, stricter sound rules, less loss at the start, and Unmute stays in one line. The auditor's
+second look accepted all but one: muted sound that reached the app very late could still be sent. That is corrected
+too, and waits for a last look. Nothing is merged.
 
-Results from GitHub Actions on 24 December 2026 for commit `c2423db` of `fix/independent-audit`:
+Results from GitHub Actions on 27 December 2026 for commit `dda61d7` of `fix/independent-audit`:
 
 | What | Result |
 |---|---|
 | Windows tests | 131 of 131 pass |
 | Phone screens, drawn on a computer | 24 of 24 tests pass |
-| Phone core tests | 80 of 80 pass, seven of them are the auditor's own |
+| Phone core tests | 92 of 92 pass, nine of them are the auditor's own |
 | End-to-end: phone code to Windows receiver over TCP and TLS | 6 of 6 scenarios pass, every 50 ms judged (simulated sound). **Can still fail now and then:** 4 of the 28 finished runs up to `65dbc0a` failed, because sound was lost in the first half second. That is rarer now, not gone, see KNOWN_ISSUES.md |
-| Start of the sound, one at a time | 0 of 90 starts lost sound (simulated) |
-| Start of the sound, six at a time on one machine | Loss in 32 of 720 starts, before the correction 59 of 720. Above the limit: 7, before 22 (simulated) |
+| Start of the sound, one at a time (measured at `c2423db`, not changed since) | 0 of 90 starts lost sound (simulated) |
+| Start of the sound, six at a time on one machine (measured at `c2423db`) | Loss in 32 of 720 starts, before the correction 59 of 720. Above the limit: 7, before 22 (simulated) |
 | Rules that judge sound and certification | 29 of 29 and 16 of 16 pass |
 | Android app | Compiles, lint passes, unsigned release APK built. Debug APKs are no longer offered for download |
 | Update from PocketMic to Duovaaz on the emulator | The paired laptop, its key and the settings stay (both builds with the same test key) |
@@ -110,7 +111,7 @@ programs are tested only on GitHub's machines for now.
 
 ## Next exact action
 
-First the auditor looks at `fix/independent-audit` again. Then the owner
+First the auditor looks at the last privacy correction on `fix/independent-audit`. Then the owner
 chooses how to run the receiver for the first time: on another PC without Smart App
 Control, or through a private Store release (docs/STORE.md).
 Then follow docs/PHYSICAL_TESTING.md from part 1.

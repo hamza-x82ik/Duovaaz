@@ -22,8 +22,11 @@
   a version with another key. docs/INSTALL_A32.md says which ones fit together. Uninstalling
   deletes the pairing. Releases with the permanent key will not have this problem.
 - After Unmute, the first moment of your voice can be missing: the phone waits until it can prove that
-  the sound is new. In simulations this was about 0.02 to 0.06 seconds, and up to 0.14 on a phone that does not
-  tell how old its sound is. Not yet measured on a real phone.
+  the sound is new. In simulations this was about 0.02 to 0.07 seconds, and 0.2 to 0.25 on a phone that does not
+  tell how old its sound is, because the recording then starts again. Not yet measured on a real phone.
+- The age of the sound is as good as what Android says about it. Some phones only tell when the sound reached
+  Android's audio system, a little after it was spoken. If your phone does that, the end of a muted word could
+  still be heard. Step B4 of docs/A32_CHECKLIST.md checks this.
 - Before "Live" appears, nothing you say is sent, and the app does not count it as lost.
 - The page on the lock screen opens when Duovaaz is on the screen while the phone is locked. If Android
   closes Duovaaz's screen before the display turns off, the page does not appear, on purpose, because

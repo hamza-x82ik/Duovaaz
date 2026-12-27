@@ -14,7 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **Sound recorded while muted is never sent.** Up to 0.01 seconds could reach the PC right after
-  Unmute, because a finished piece of sound had no age. An independent review found this.
+  Unmute, because a finished piece of sound had no age. An independent review found this. Its second look
+  found that sound which reached the app very late could still slip through, because its age was partly guessed.
+  Now only a proven age counts. A phone that cannot prove it starts the recording again after Unmute.
 - Buttons of an old notification, and a PIN that is typed too late, no longer reach a newer session.
 - "Mic off" now appears when Android has really released the microphone, not after an estimated time.
 - Less sound is lost at the start on a busy machine: the phone prepares its first messages while it still
