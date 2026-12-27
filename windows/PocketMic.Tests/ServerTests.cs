@@ -232,14 +232,15 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Contains("6 seconds", _server.LastDisconnectReason);
     }
 
+    /// <summary>Speaker mode needs no virtual cable, so pairing must not need one either.</summary>
     [Fact]
-    public async Task Missing_sound_device_is_reported_without_using_up_the_code()
+    public async Task Without_a_sound_device_a_phone_can_pair_but_not_use_its_microphone()
     {
         _server.OutputProblem = () => "No virtual cable.";
-        string code = _pairing.Open().Code;
-        await AssertRejected(await Connect("p", "code", code), "internal", retry: true);
+        string credential = await PairPhone();
+        await AssertRejected(await Connect("phone-1", "credential", credential), "internal", retry: true);
         _server.OutputProblem = () => null;
-        await using var phone = await Connect("p", "code", code);
+        await using var phone = await Connect("phone-1", "credential", credential);
         await phone.Expect(MessageType.Ready, MessageJson.Default.ReadyMessage);
     }
 

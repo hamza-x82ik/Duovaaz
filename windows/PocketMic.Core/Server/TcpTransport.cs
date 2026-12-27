@@ -45,6 +45,8 @@ public sealed class TcpTransport(ReceiverServer server, byte[] fingerprint, int 
                         continue;
                     }
                     client.NoDelay = true;
+                    // In Speaker mode a small buffer keeps old sound from piling up inside Windows.
+                    client.SendBufferSize = 32 * 1024;
                     _ = HandleAsync(client, ct);
                 }
             }

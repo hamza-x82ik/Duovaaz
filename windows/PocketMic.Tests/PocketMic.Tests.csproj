@@ -15,5 +15,6 @@
     <ProjectReference Include="../PocketMic.Core/PocketMic.Core.csproj" />
     <ProjectReference Include="../PocketMic.App/PocketMic.App.csproj" />
     <None Include="../../protocol/fixtures/frames.json" Link="frames.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../protocol/fixtures/speaker.json" Link="speaker.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

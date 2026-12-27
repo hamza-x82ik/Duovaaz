@@ -1,6 +1,7 @@
 using System.Text.Json;
 using PocketMic.Core.Audio;
 using PocketMic.Core.Security;
+using PocketMic.Core.Speaker;
 
 namespace PocketMic.Core.Server;
 
@@ -14,7 +15,20 @@ public sealed record ReceiverSettings
     public int Port { get; init; } = TcpTransport.DefaultPort;
     public bool WiFiEnabled { get; init; } = true;
     public bool BluetoothEnabled { get; init; } = true;
+
+    /// <summary>What the window shows. It never starts anything by itself.</summary>
+    public UseMode Mode { get; init; }
+
+    /// <summary>The playback device whose sound the user wants to share.</summary>
+    public string? SourceId { get; init; }
+    public string? SourceName { get; init; }
+
+    /// <summary>In percent.</summary>
+    public int SendLevel { get; init; } = SpeakerSharing.DefaultLevel;
 }
+
+/// <summary>How the phone is used.</summary>
+public enum UseMode { Microphone, Speaker}
 
 /// <summary>Another Duovaaz already uses the same data folder.</summary>
 public sealed class ReceiverBusyException() : IOException("Duovaaz is already running. Look for its icon next to the clock, or close the console program.");
@@ -33,8 +47,10 @@ public sealed class ReceiverHost : IDisposable
     private Task _transports = Task.CompletedTask;
 
     /// <param name="createOutput">Replaces the sound card in tests.</param>
+    /// <param name="systemAudio">Replaces the sound of this computer in tests.</param>
     /// <exception cref="ReceiverBusyException">Another receiver uses the folder.</exception>
-    public ReceiverHost(string? dataFolder = null, int? port = null, Func<PlaybackPipeline, IAudioOutput>? createOutput = null)
+    public ReceiverHost(string? dataFolder = null, int? port = null, Func<PlaybackPipeline, IAudioOutput>? createOutput = null,
+        ISystemAudio? systemAudio = null)
     {
         string folder = dataFolder ?? AppPaths.DefaultDataFolder;
         _folder = DataFolderLock.TryAcquire(folder) ?? throw new ReceiverBusyException();
@@ -50,7 +66,9 @@ public sealed class ReceiverHost : IDisposable
             Output = createOutput?.Invoke(Pipeline) ?? new AudioOutput(Pipeline, Log);
             Sound = new SoundControl(Pipeline, Output);
             Sound.SelectDevice(Settings.OutputDeviceId);
-            Server = new ReceiverServer(Identity, Devices, Pairing, Sound, Log) { OutputProblem = () => Output.Problem };
+            SystemAudio = systemAudio ?? new WindowsAudio();
+            Sharing = new SpeakerSharing(SystemAudio, Log) { Level = Settings.SendLevel / 100f };
+            Server = new ReceiverServer(Identity, Devices, Pairing, Sound, Log, Sharing) { OutputProblem = () => Output.Problem };
             WiFi = new TcpTransport(Server, Identity.Fingerprint, port ?? Settings.Port, Log);
             Bluetooth = new BluetoothTransport(Server, Log);
         }
@@ -68,6 +86,8 @@ public sealed class ReceiverHost : IDisposable
     public PlaybackPipeline Pipeline { get; }
     public IAudioOutput Output { get; }
     public SoundControl Sound { get; }
+    public ISystemAudio SystemAudio { get; }
+    public SpeakerSharing Sharing { get; }
     public ReceiverServer Server { get; }
     public TcpTransport WiFi { get; }
     public BluetoothTransport Bluetooth { get; }
@@ -93,6 +113,7 @@ public sealed class ReceiverHost : IDisposable
             Settings = settings;
             Sound.SelectDevice(settings.OutputDeviceId);
             Pipeline.GainDb = settings.GainDb;
+            Sharing.Level = settings.SendLevel / 100f;
         }
     }
 
@@ -124,7 +145,7 @@ public sealed class ReceiverHost : IDisposable
         try
         {
             if (JsonSerializer.Deserialize<ReceiverSettings>(content) is
-                { Port: > 0 and < 65536, GainDb: >= -20 and <= 30 } settings) return settings;
+                { Port: > 0 and < 65536, GainDb: >= -20 and <= 30, SendLevel: >= 0 and <= 100 } settings) return settings;
         }
         catch (JsonException) { }
         Log("The settings file is damaged. Duovaaz uses the default settings.");
@@ -134,6 +155,10 @@ public sealed class ReceiverHost : IDisposable
     public void Dispose()
     {
         Sound.Close();
+        Sharing.Dispose();
+        // The phone should hear that this was on purpose. Otherwise it would wait for a minute.
+        Sharing.Released.Wait(500);
+        if (Server.SpeakerRoundTripMs is not null) Thread.Sleep(200);
         _stop.Cancel();
         try { _transports.Wait(3000); }
         catch (AggregateException) { }

@@ -22,6 +22,18 @@ internal sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
         return new Phone(tcp, tls);
     }
 
+    /// <summary>Accepts the messages of protocol/v2.md.</summary>
+    public bool SpeakerMode { set => _reader.SpeakerMode = value; }
+
+    /// <summary>The next frame that is not a ping. The payload is a copy.</summary>
+    public async Task<Frame> Next(int timeoutMs = 5000)
+    {
+        using var timeout = new CancellationTokenSource(timeoutMs);
+        while (await _reader.ReadAsync(timeout.Token) is { } frame)
+            if (frame.Type != MessageType.Ping) return new Frame(frame.Type, frame.Payload.ToArray());
+        throw new EndOfStreamException("The server closed the connection.");
+    }
+
     public Task Send<T>(MessageType type, T message, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) =>
         tls.WriteAsync(MessageJson.Encode(type, message, info)).AsTask();
 
