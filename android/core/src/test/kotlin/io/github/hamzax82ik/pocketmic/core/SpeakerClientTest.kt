@@ -371,7 +371,7 @@ class SpeakerClientTest {
         assertNull(client.status.ended)                          // nobody has pressed anything yet
         client.request()
         until("refused") { client.status.ended != null }
-        assertEquals(SpeakerEnd("refused", "Please update."), client.status.ended)
+        assertEquals(SpeakerEnd("bad_version", "Please update."), client.status.ended)
     }
 
     @Test fun `a broken output ends the session with a reason`() {

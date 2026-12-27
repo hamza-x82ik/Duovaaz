@@ -43,7 +43,7 @@ enum class Interruption(val word: String) {
     OTHER_APP("focus"),
 }
 
-/** @param reason a word from protocol/v2.md, or "unreachable" or "refused". */
+/** @param reason a word from protocol/v2.md, a code of an ERROR, or "unreachable", "wrong_receiver" or "focus". */
 data class SpeakerEnd(val reason: String, val message: String? = null)
 
 data class SpeakerStatus(
@@ -483,13 +483,13 @@ class SpeakerClient(
                 change {
                     if (!e.info.retry) {
                         refusal = e.info
-                        if (state != State.IDLE) finish("refused", tell = false, message = e.info.message)
+                        if (state != State.IDLE) finish(e.info.code, tell = false, message = e.info.message)
                     }
                 }
             } catch (_: WrongReceiverException) {
                 change {
                     refusal = ErrorInfo("wrong_receiver", "", false)
-                    if (state != State.IDLE) finish("refused", tell = false, message = "This is not the paired laptop, or it was reinstalled. Pair again.")
+                    if (state != State.IDLE) finish("wrong_receiver", tell = false)
                 }
             } catch (_: IOException) {
             } finally {
