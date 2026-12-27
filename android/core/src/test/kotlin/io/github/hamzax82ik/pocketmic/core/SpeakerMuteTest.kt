@@ -323,10 +323,15 @@ class SpeakerMuteTest {
 
     private fun anyOrder(seed: Int) {
         val random = Random(seed)
+        val delays = Random(-seed)
         val laptop = FakeLaptop(identity.context)
         val speakers = CopyOnWriteArrayList<PretendSpeaker>()
         val hardware = object : SpeakerHardware by hardware {
-            override fun open(): SoundOut = PretendSpeaker().also { speakers += it }
+            /** Some take longer than others. So the output of a stream that is already over can open last. */
+            override fun open(): SoundOut {
+                Thread.sleep(delays.nextLong(40))
+                return PretendSpeaker().also { speakers += it }
+            }
         }
         val client = SpeakerClient(
             SpeakerConfig(identity.fingerprint, "phone", "Test phone", "secret"), TcpConnector(listOf("127.0.0.1"), laptop.port), hardware, {},
@@ -368,8 +373,8 @@ class SpeakerMuteTest {
             // In the end the phone always plays again.
             val end = System.nanoTime() + 3_000_000_000
             val last = block
-            while (speakers.last().heard.none { it.value >= FIRST + last * STEP - STEP / 2 }) {
-                assertTrue("silent forever, ${client.status}", System.nanoTime() < end)
+            while (speakers.none { it.heard.any { one -> one.value >= FIRST + last * STEP - STEP / 2 } }) {
+                assertTrue("silent forever, ${client.status}, " + speakers.takeLast(3).map { "closed=${it.isClosed} last=${it.heard.lastOrNull()?.value}" }, System.nanoTime() < end)
                 returnMarks()
                 sound()
                 Thread.sleep(10)

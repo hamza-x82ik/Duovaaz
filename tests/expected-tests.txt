@@ -58,6 +58,7 @@ windows WindowTests 6
 app MuteAtStartTest 13
 app OldButtonsTest 9
 app OnDeviceTest 8
+app SwitchDirectionTest 2
 notifications-off NotificationsOffTest 1
 locked-without-notifications LockPageWithoutNotificationsTest 1
 locked LockPageTest 13
