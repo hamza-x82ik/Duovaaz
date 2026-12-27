@@ -48,7 +48,7 @@ async function scenario(name, port, { drift = 0, link = false, play }) {
       await tell(laptop, "approve a");
       return playing();
     };
-    const summary = await play({ laptop, phone, proxy, tell, captures, shares, phase, playing, ask, rows });
+    const summary = await play({ drift, laptop, phone, proxy, tell, captures, shares, phase, playing, ask, rows });
     console.log(`PASS  ${name}: ${summary}`);
     return true;
   } catch (e) {
@@ -70,7 +70,7 @@ const describe = (m) => `${m.seconds} s judged, ${m.badMs} ms disturbed, ${m.und
 const middle = (values) => values[Math.floor(values.length / 2)];
 
 /** Asks, listens, stops, and checks that Stop works at once. */
-const listen = async ({ phone, tell, ask, rows, laptop, shares }) => {
+const listen = async ({ drift, phone, tell, ask, rows, laptop, shares }) => {
   const live = await ask();
   await sleep(seconds * 1000);
   const end = Date.now();
@@ -78,7 +78,7 @@ const listen = async ({ phone, tell, ask, rows, laptop, shares }) => {
   await waitFor(laptop, /^CAPTURE close a/, 2000, end);
   await sleep(2500);
   const measured = rows();
-  const result = checkStream(measured, { live, end, seconds, rate: 48000 });
+  const result = checkStream(measured, { live, end, seconds, rate: 48000, drift });
   // A block lasts 50 ms, so the first one that began after Stop is judged.
   checkNothingHeard(measured, { from: stopped + 50, to: stopped + 1200, what: "after Stop" });
   const during = shares().filter((s) => s.phase === "Sharing" && s.time > live + 3000 && s.time < end);

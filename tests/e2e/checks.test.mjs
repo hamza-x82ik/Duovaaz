@@ -311,3 +311,20 @@ test("delays need every pulse, in the right order and in time", () => {
   assert.throws(() => checkDelays(sent, heard.map((t, i) => (i === 5 ? t + 200 : t)), { maxMs: 200 }), /at most 200 ms/);
   assert.throws(() => checkDelays(sent.slice(0, 3), heard.slice(0, 3), { maxMs: 200 }), /only 3 pulses/);
 });
+
+test("a wrong clock is expected if the test has set it, and missing sound is still found", () => {
+  const seconds = 900, long = live + seconds * 1000;
+  for (const drift of [-300, 300]) {
+    const make = () => Array.from({ length: seconds + (drift > 0 ? 0 : -1) }, (_, n) => ({
+      ...rows()[0], n, frames: 100 * n,
+      blocks: Array.from({ length: 20 }, (_, i) => ({ at: Math.round(live + (n * 20 + i + 1) * 50 / (1 + drift / 1e6)), toneDb: -20, peakDb: -20, purity: 1 })),
+    }));
+    const judge = (r, told) => checkStream(r, { live, end: long - 1500, seconds, drift: told });
+    judge(make(), drift);
+    assert.throws(() => judge(make(), 0), CheckFailed);
+    assert.throws(() => judge(make().slice(0, -4), drift), /blocks were measured/);
+    const gone = make();
+    for (const r of gone.slice(400)) r.missing = 1;
+    assert.throws(() => judge(gone, drift), /1 frames missing after the start/);
+  }
+});

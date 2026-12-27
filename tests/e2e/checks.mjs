@@ -69,9 +69,15 @@ function checkNumbers(rows, what) {
   }
 }
 
+/**
+ * How long a block of 50 ms lasts on this computer if the phone's clock is wrong on purpose. `drift` is that error
+ * in millionths, positive if it runs too fast. In 15 minutes, 300 of them are already more than five blocks.
+ */
+const lasts = (drift) => BLOCK_MS / (1 + drift / 1e6);
+
 /** Every block has its place on the clock. A wrong time could move a bad block out of the judged part. */
-function checkTimes(rows, from, to, what) {
-  const all = rows.flatMap((r) => r.blocks.map((b, i) => ({ id: `${r.n}.${i}`, at: b.at, played: (r.n * 20 + i) * BLOCK_MS })));
+function checkTimes(rows, from, to, what, drift = 0) {
+  const all = rows.flatMap((r) => r.blocks.map((b, i) => ({ id: `${r.n}.${i}`, at: b.at, played: (r.n * 20 + i) * lasts(drift) })));
   const starts = all.map((b) => b.at - b.played).sort((a, b) => a - b);
   const start = starts[Math.floor(starts.length / 2)];
   for (const b of all) {
@@ -108,14 +114,14 @@ function checkFrames(inside, what) {
 }
 
 /** The measurement itself must be complete. A missing part would hide a missing sound. */
-function checkCoverage(rows, blocks, from, to, what) {
+function checkCoverage(rows, blocks, from, to, what, drift = 0) {
   const numbers = rows.map((r) => r.n);
   for (let i = 1; i < numbers.length; i++)
     check(numbers[i] === numbers[i - 1] + 1, `${what}: measurement rows are missing between ${numbers[i - 1]} and ${numbers[i]}`);
   const short = rows.find((r) => r.blocks.length !== 20);
   check(!short, `${what}: row ${short?.n} has ${short?.blocks.length} of 20 blocks`);
   // Two blocks may be cut by the edges, and the sink may run up to 100 ms late.
-  const wanted = Math.floor((to - from) / BLOCK_MS) - 4;
+  const wanted = Math.floor((to - from) / lasts(drift)) - 4;
   check(blocks.length >= wanted, `${what}: only ${blocks.length} of ${wanted} blocks were measured`);
 }
 
@@ -128,12 +134,12 @@ const show = (b) => `${b.id}: tone ${b.toneDb} dB, peak ${b.peakDb} dB, purity $
  * level and undisturbed. A shared build machine can pause for a moment, therefore a
  * small, fixed amount of disturbance is allowed. Returns the measured values.
  */
-export function checkTone(rows, { from, to, minMs = 4000, what = "tone", rate }) {
+export function checkTone(rows, { from, to, minMs = 4000, what = "tone", rate, drift = 0 }) {
   check(to - from >= minMs, `${what}: only ${to - from} ms to judge, at least ${minMs} ms are needed`);
   checkNumbers(rows, what);
   const blocks = blocksBetween(rows, from, to);
-  checkCoverage(rows, blocks, from, to, what);
-  checkTimes(rows, from, to, what);
+  checkCoverage(rows, blocks, from, to, what, drift);
+  checkTimes(rows, from, to, what, drift);
 
   const bad = blocks.filter((b) => !isTone(b));
   let run = 0, longest = 0;
@@ -213,8 +219,8 @@ export function checkDelays(sent, heard, { least = 10, maxMs }) {
 // ---------- One rule for each kind of scenario ----------
 
 /** A stream without any planned interruption. */
-export function checkStream(rows, { live, end, seconds, rate }) {
-  return checkTone(rows, { rate, from: live + LIMITS.startMs, to: end, minMs: seconds * 800, what: "stream" });
+export function checkStream(rows, { live, end, seconds, rate, drift }) {
+  return checkTone(rows, { rate, drift, from: live + LIMITS.startMs, to: end, minMs: seconds * 800, what: "stream" });
 }
 
 /** Tone, then silence from mute to unmute, then the tone again. */
