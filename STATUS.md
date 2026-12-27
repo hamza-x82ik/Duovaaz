@@ -126,23 +126,23 @@ programs are tested only on GitHub's machines for now.
 - [ ] Delay between picture and sound, measured on real devices: pending
 - [ ] Bluetooth and wired headphones, a real call, a real sleep of the PC: pending
 
-Results from GitHub Actions on 27 December 2026 for commit `b004693`. The apps are those of `29261e1`, after it only
-tests and documents changed. Five faults in the tests themselves were corrected on the way, without loosening a limit:
+Results from GitHub Actions on 27 December 2026 for commit `2ba519a`, which contains both corrected directions. On the way
+there, three tests of our own were wrong and were corrected without loosening a limit:
 
 | What | Result |
 |---|---|
-| Windows tests | 188 of 188 pass |
-| Phone core, phone screens on a computer | 120 of 120 and 40 of 40 pass |
+| Windows tests | 200 of 200 pass |
+| Phone core, phone screens on a computer | 150 of 150 and 42 of 42 pass |
 | Android 13 emulator, Speaker mode | 20 of 20 pass: consent, Mute, lost headphones (made up), a real call of the emulator, lock screen, restart, no microphone |
-| Android 13 emulator, microphone and update | 51 of 51 and 4 of 4 pass |
-| End-to-end, PC code to phone code | 7 of 7 scenarios pass, and 6 of 6 for the microphone, in 5 of 5 repeated runs (simulated sound) |
-| 15 minutes without a break | No gap, no growing delay or memory, also with a wrong clock (simulated) |
+| Android 13 emulator, microphone and update | 54 of 54 and 4 of 4 pass, also quick changes between both directions |
+| The auditor's own tests, unchanged | Late start of the sound: nothing from the muted time, all 12 pieces of new sound. Answer 50 ms too late: refused. Before the correction, both failed |
+| End-to-end, PC code to phone code | 7 of 7 scenarios pass, and 6 of 6 for the microphone (simulated sound) |
+| 15 minutes without a break | No gap, no growing delay or memory, also with a wrong clock (simulated, at `f89ba43`; the Windows program and Speaker mode have not changed since) |
 | Delay of the software alone | About 115 ms, 40 ms of it from the pretend loudspeaker (simulated). **Says nothing about real devices** |
 
 ## Next exact action
 
-First the auditor looks at the last privacy correction on `fix/independent-audit` and at Speaker mode on
-`feature/speaker-mode`. Then the owner
+First the auditor looks at the two corrections of Speaker mode on `feature/speaker-mode`. Then the owner
 chooses how to run the receiver for the first time: on another PC without Smart App
 Control, or through a private Store release (docs/STORE.md).
-Then follow docs/PHYSICAL_TESTING.md from part 1.
+Then follow docs/PHYSICAL_TESTING.md from part 1, and part C of docs/A32_CHECKLIST.md for Speaker mode.
