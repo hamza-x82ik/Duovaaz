@@ -42,6 +42,8 @@
     Bluetooth headphones add their own.
   - It works over Wi-Fi or a hotspot, not over Bluetooth. Bluetooth headphones on the phone are fine.
   - After a lost connection the PC records again by itself for up to 60 seconds, because both users had agreed to this session.
+- If Android itself ends the microphone's service in the very moment in which the status changes, the notification
+  could stay although the microphone is off. Found by reading the code, not reproduced. In Speaker mode this is corrected.
 - Android 17 adds a local network permission for apps that target it. Duovaaz
   targets Android 16, so this is a task for later.
 

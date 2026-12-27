@@ -28,6 +28,10 @@ An independent audit of `feature/native-ui` at `ab9f324` asked for changes. The 
 second look accepted all but one: muted sound that reached the app very late could still be sent. That is corrected
 too, and waits for a last look. Nothing is merged.
 
+The branch `feature/speaker-mode` builds on `3a55aed` and adds **Speaker mode**: the phone plays the sound of the PC.
+It is complete in both apps, but only tested with made-up sound, a pretend laptop and an emulator. Its results are
+in "Phase 7" below. Nothing is merged.
+
 Results from GitHub Actions on 27 December 2026 for commit `dda61d7` of `fix/independent-audit`:
 
 | What | Result |
@@ -109,9 +113,34 @@ programs are tested only on GitHub's machines for now.
 - [x] Way to a signed release APK: auto-tested with a throwaway key, see docs/ANDROID_RELEASES.md
 - [ ] Signed release APK: the owner has to create the permanent key
 
+## Phase 7: Speaker mode (branch `feature/speaker-mode`)
+
+- [x] Protocol version 2 with shared fixtures: auto-tested on both sides
+- [x] Recording of one Windows output (WASAPI loopback): compiled. Everything around it is auto-tested with a pretend device
+- [x] Consent on both sides, late answers, changed or removed source: auto-tested
+- [x] Playback, Mute, headphones, calls, lock screen, notification: auto-tested on an Android 13 emulator
+- [x] Both programs together, with Mute, link loss, wrong clocks and a removed source: simulated
+- [x] Screens and tray icons of both apps: auto-tested, and compared with the design
+- [ ] First real sound from the PC to the phone: pending
+- [ ] Delay between picture and sound, measured on real devices: pending
+- [ ] Bluetooth and wired headphones, a real call, a real sleep of the PC: pending
+
+Results from GitHub Actions on 27 December 2026 for commit `29261e1`, all from its first run:
+
+| What | Result |
+|---|---|
+| Windows tests | 188 of 188 pass |
+| Phone core, phone screens on a computer | 120 of 120 and 40 of 40 pass |
+| Android 13 emulator, Speaker mode | 20 of 20 pass: consent, Mute, lost headphones (made up), a real call of the emulator, lock screen, restart, no microphone |
+| Android 13 emulator, microphone and update | 51 of 51 and 4 of 4 pass |
+| End-to-end, PC code to phone code | 7 of 7 scenarios pass, and 6 of 6 for the microphone (simulated sound) |
+| 15 minutes without a break (at `4348eb1`, the tested code has not changed since) | No gap, no growing delay or memory, also with a wrong clock (simulated) |
+| Delay of the software alone | About 120 ms, 40 ms of it from the pretend loudspeaker (simulated). **Says nothing about real devices** |
+
 ## Next exact action
 
-First the auditor looks at the last privacy correction on `fix/independent-audit`. Then the owner
+First the auditor looks at the last privacy correction on `fix/independent-audit` and at Speaker mode on
+`feature/speaker-mode`. Then the owner
 chooses how to run the receiver for the first time: on another PC without Smart App
 Control, or through a private Store release (docs/STORE.md).
 Then follow docs/PHYSICAL_TESTING.md from part 1.
