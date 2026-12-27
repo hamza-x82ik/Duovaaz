@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SessionState
 import io.github.hamzax82ik.pocketmic.core.SpeakerClient
@@ -81,6 +82,8 @@ internal object Speaker {
                 // Reads the newest status instead of the one that was sent, because other calls can come first.
                 main.post { if (client === mine) changed(context.applicationContext, mine.status) }
             },
+            // Unlike System.nanoTime, this clock goes on while the phone sleeps. A minute is a minute.
+            clock = SystemClock::elapsedRealtimeNanos,
         )
         client = mine
         return mine
@@ -131,7 +134,8 @@ internal object Speaker {
     }
 
     private fun changed(context: Context, now: SpeakerStatus) {
-        mutableStatus.value = now
+        // The screen counts down with System.nanoTime.
+        mutableStatus.value = now.copy(endsAt = now.endsAt?.let { it - SystemClock.elapsedRealtimeNanos() + System.nanoTime() })
         if (!now.isOurs && running) {
             running = false
             output?.end()

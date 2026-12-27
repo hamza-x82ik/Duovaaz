@@ -184,27 +184,32 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
         Notify();
     }
 
-    /// <summary>The user agreed to share this source. Returns false if the question is outdated.</summary>
+    /// <summary>The user agreed to share this source. Returns false if the question is outdated or its time is over.</summary>
     public bool Approve(string? session, AudioDevice source)
     {
+        bool expired;
         lock (_lock)
         {
             if (session is null || session != _session || _closed) return false;
-            if (_state == State.Asked)
+            expired = ExpireLocked();
+            if (!expired)
             {
-                _state = State.Agreed;
-                _deadline = null;
-                _agreedAt = _time.GetTimestamp();
+                if (_state == State.Asked)
+                {
+                    _state = State.Agreed;
+                    _deadline = null;
+                    _agreedAt = _time.GetTimestamp();
+                }
+                else if (_state is not (State.Agreed or State.Away) || _source is not null) return false;
+                _source = source;
+                _sourceMissing = false;
+                _problem = null;
+                StartIfAllowed();
             }
-            else if (_state is not (State.Agreed or State.Away) || _source is not null) return false;
-            _source = source;
-            _sourceMissing = false;
-            _problem = null;
-            StartIfAllowed();
         }
-        log("Sharing was approved.");
+        if (!expired) log("Sharing was approved.");
         Notify();
-        return true;
+        return !expired;
     }
 
     /// <summary>
@@ -259,6 +264,7 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
         {
             if (_closed) return;
             if (_link is not null) LoseLinkLocked();
+            ExpireLocked();                                     // a phone that returns too late finds no session
             _link = link;
             _reported = false;
             _droppedBefore = link.Out.Dropped;
@@ -310,6 +316,7 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
         lock (_lock)
         {
             if (_link != link) return;
+            ExpireLocked();                                     // an ACCEPT that comes too late finds no session
             switch (frame.Type)
             {
                 case MessageType.Ask:
@@ -477,10 +484,20 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
                 _timer = null;
                 return;
             }
-            if (_time.GetTimestamp() < _deadline) return;
-            FinishLocked("timeout", tellPhone: true);
+            if (!ExpireLocked()) return;
         }
         Notify();
+    }
+
+    /// <summary>
+    /// Ends the session if its time is over, and tells whether it did. <see cref="CheckTime"/> does this a
+    /// moment later on its own. Every decision that depends on the time asks here first and does not wait for it.
+    /// </summary>
+    private bool ExpireLocked()
+    {
+        if (_deadline is null || _time.GetTimestamp() < _deadline) return false;
+        FinishLocked("timeout", tellPhone: true);
+        return true;
     }
 
     /// <summary>The program ends. Nothing can start afterwards.</summary>

@@ -192,9 +192,9 @@ class SpeakerClient(
         session
     }
 
-    /** The user pressed Play. Returns false if the question is outdated. */
+    /** The user pressed Play. Returns false if the question is outdated or its time is over. */
     fun accept(session: String?): Boolean = change {
-        if (session == null || session != this.session || state != State.INVITED) return@change false
+        if (session == null || session != this.session || state != State.INVITED || expire()) return@change false
         state = State.AGREED
         deadline = null
         send(MessageType.ACCEPT, SessionName.serializer(), SessionName(session))
@@ -323,6 +323,17 @@ class SpeakerClient(
     }
 
     /**
+     * Ends the session if its time is over, and tells whether it did. The guard does this a moment
+     * later on its own. Every decision that depends on the time asks here first and does not wait for it.
+     */
+    private fun expire(): Boolean {
+        val end = deadline ?: return false
+        if (end - clock() > 0) return false
+        finish(if (link == null || state == State.AWAY) "unreachable" else "timeout", tell = true)
+        return true
+    }
+
+    /**
      * Whatever is still on its way after Unmute is from the muted time. The laptop returns this mark
      * behind it. A laptop whose user has not approved yet ignores it, so START sends another one.
      */
@@ -377,14 +388,7 @@ class SpeakerClient(
     private fun guard() = lock.withLock {
         while (true) {
             val end = deadline ?: break
-            val left = end - clock()
-            if (left > 0) {
-                wakeUp.awaitNanos(left.coerceAtMost(200_000_000))
-                continue
-            }
-            val unreachable = link == null
-            finish(if (unreachable) "unreachable" else "timeout", tell = true)
-            publish()
+            if (expire()) publish() else wakeUp.awaitNanos((end - clock()).coerceIn(1, 200_000_000))
         }
         guardRuns = false
     }
@@ -422,6 +426,7 @@ class SpeakerClient(
 
     private fun receive(from: Link, frame: Frame) = change {
         if (link !== from) return@change
+        expire()                                             // a START that comes too late finds no session
         when (frame.type) {
             MessageType.ASK -> {
                 val name = Messages.decode(SessionName.serializer(), frame).session
@@ -553,7 +558,7 @@ class SpeakerClient(
             thread(name = "duovaaz-send", isDaemon = true) { current.sendAll(tls.outputStream) }
             when {
                 state == State.REQUESTED -> sendAsk(current)
-                state == State.AWAY && session == resume -> {
+                state == State.AWAY && session == resume -> if (!expire()) {
                     state = State.AGREED
                     deadline = null
                     report()

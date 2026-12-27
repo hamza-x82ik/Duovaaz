@@ -16,6 +16,7 @@ core ReadBoundaryAudit 1
 core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
 core SpeakerClientTest 20
+core SpeakerDeadlineTest 11
 core SpeakerMuteTest 15
 core StartupAudit 2
 
@@ -45,7 +46,7 @@ windows SetupTests 8
 windows SoundControlTests 13
 windows SpeakerFactsTests 6
 windows SpeakerServerTests 11
-windows SpeakerSharingTests 21
+windows SpeakerSharingTests 33
 windows SpeakerWindowTests 7
 windows StorageTests 14
 windows SystemAudioTests 12

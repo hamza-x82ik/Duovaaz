@@ -12,7 +12,8 @@ public sealed class SpeakerSharingTests : IDisposable
         private long _now = 1;
         public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => Interlocked.Read(ref _now);
-        public void Advance(int seconds) => Interlocked.Add(ref _now, seconds * 1000L);
+        public void Advance(int seconds) => AdvanceMs(seconds * 1000L);
+        public void AdvanceMs(long ms) => Interlocked.Add(ref _now, ms);
     }
 
     private sealed class Link : ISpeakerLink
@@ -216,6 +217,116 @@ public sealed class SpeakerSharingTests : IDisposable
         Assert.Equal((SharingPhase.Idle, "timeout"), (Phase, _sharing.Status.Ended));
         Assert.False(_sharing.Approve(PhoneSession, FakeAudio.Speakers));
         await NothingWasCaptured();
+    }
+
+    /// <summary>No test below calls CheckTime. The decision itself has to look at the clock.</summary>
+    [Theory]
+    [InlineData(59_999, true), InlineData(60_000, false), InlineData(60_001, false)]
+    public async Task An_approval_counts_only_before_the_deadline(int ms, bool counts)
+    {
+        _sharing.Connected(_link, null);
+        Ask();
+        Report("opening");
+        _clock.AdvanceMs(ms);
+        Assert.Equal(counts, _sharing.Approve(PhoneSession, FakeAudio.Speakers));
+        if (counts)
+        {
+            await Until(() => _audio.Open == 1);
+            Assert.Null(_sharing.Status.TimeLeft);
+            return;
+        }
+        Assert.Equal((SharingPhase.Idle, "timeout"), (Phase, _sharing.Status.Ended));
+        var end = Assert.Single(await _link.Sent());
+        Assert.Equal((MessageType.End, "timeout"), (end.Type, Reason(end)));
+        await NothingWasCaptured();
+        Ask(Other);                                             // the old answer does not count for the next question
+        Assert.False(_sharing.Approve(PhoneSession, FakeAudio.Speakers));
+        Assert.Equal((SharingPhase.Asked, Other), (Phase, _sharing.Status.Session));
+    }
+
+    [Theory]
+    [InlineData(59_999, true), InlineData(60_000, false), InlineData(60_001, false)]
+    public async Task An_accepted_invitation_counts_only_before_the_deadline(int ms, bool counts)
+    {
+        _sharing.Connected(_link, null);
+        _sharing.Invite(FakeAudio.Speakers);
+        string session = _sharing.Status.Session!;
+        await _link.Sent();
+        _clock.AdvanceMs(ms);
+        Accept(session);
+        Report("opening", session);
+        if (counts)
+        {
+            await Until(() => _audio.Open == 1);
+            return;
+        }
+        Assert.Equal((SharingPhase.Idle, "timeout"), (Phase, _sharing.Status.Ended));
+        Assert.Equal("timeout", Reason((await _link.Sent())[0]));
+        await NothingWasCaptured();
+    }
+
+    [Theory]
+    [InlineData(59_999, true), InlineData(60_000, false), InlineData(60_001, false)]
+    public async Task A_lost_phone_may_return_only_before_the_deadline(int ms, bool counts)
+    {
+        await Share();
+        _sharing.Disconnected(_link);
+        await _sharing.Released.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        int opened = _audio.Opened.Count;
+        _clock.AdvanceMs(ms);
+        var second = new Link();
+        _sharing.Connected(second, PhoneSession);
+        Report("opening", PhoneSession, second);
+        if (counts)
+        {
+            await Until(() => _audio.Open == 1);
+            return;
+        }
+        Assert.Equal((SharingPhase.Idle, "timeout"), (Phase, _sharing.Status.Ended));
+        var end = Assert.Single(await second.Sent());
+        Assert.Equal((MessageType.End, "unknown"), (end.Type, Reason(end)));
+        Assert.Equal(opened, _audio.Opened.Count);
+    }
+
+    [Fact]
+    public async Task A_new_source_is_not_approved_for_a_phone_that_stayed_away_too_long()
+    {
+        await Share();
+        _sharing.ReleaseSource();
+        _sharing.Disconnected(_link);
+        int opened = _audio.Opened.Count;
+        _clock.AdvanceMs(60_000);
+        Assert.False(_sharing.Approve(PhoneSession, FakeAudio.Headset));
+        Assert.Equal((SharingPhase.Idle, "timeout"), (Phase, _sharing.Status.Ended));
+        Assert.Equal(opened, _audio.Opened.Count);
+    }
+
+    [Fact]
+    public void An_invitation_that_is_over_is_not_sent_to_a_phone_that_connects_later()
+    {
+        _sharing.Invite(FakeAudio.Speakers);
+        _clock.AdvanceMs(60_000);
+        _sharing.Connected(_link, null);
+        Assert.Equal(SharingPhase.Idle, Phase);
+        using var soon = new CancellationTokenSource(50);
+        Assert.Throws<OperationCanceledException>(() => _link.Out.Take(soon.Token));
+    }
+
+    /// <summary>The phone mutes and unmutes before START reached it. Its mark must stay behind the sound that is already waiting.</summary>
+    [Fact]
+    public async Task A_mark_before_the_first_sound_comes_back_behind_START()
+    {
+        _sharing.Connected(_link, null);
+        Ask();
+        Phone(MessageType.Mark, new MarkMessage(PhoneSession, 1), MessageJson.Default.MarkMessage);
+        Assert.Empty(await _link.Sent());                       // nobody has approved yet, so the phone asks again after START
+        Report("opening");
+        Assert.True(_sharing.Approve(PhoneSession, FakeAudio.Speakers));
+        Phone(MessageType.Mark, new MarkMessage(PhoneSession, 2), MessageJson.Default.MarkMessage);
+        await Until(() => _link.Out.Frames > 2);
+        var sent = await _link.Sent();
+        Assert.Equal(MessageType.Start, sent[0].Type);
+        Assert.Equal(2, MessageJson.Decode(Assert.Single(sent, f => f.Type == MessageType.Mark), MessageJson.Default.MarkMessage).Mark);
     }
 
     [Theory]
