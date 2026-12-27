@@ -29,6 +29,11 @@ may offer it. For the same reason the tagline does not appear in the apps or in 
 
 ## Questions that stay open
 
+- **A shorter delay, to be tried on the real phone.** With a pretend loudspeaker that holds 40 ms, the software needs
+  about 93 to 115 ms. The independent reviewer measured about 62 ms (median of one run) with a pretend one that holds 20 ms.
+  The app keeps 40 ms until real devices show that less is reliable. Then: first compare 20 and 30 ms in the audio system,
+  afterwards, separately, a start of 30 or 40 ms instead of 50 ms in `PlaybackBuffer`. Compare the slowest 5 %, the
+  gaps and the losses, not only the median. Both must still be allowed to grow by themselves.
 - **Delay.** Films need picture and sound at the same time, games and calls need a short delay. The phone's
   buffer, its audio system and above all Bluetooth headphones add delay that must be measured on real devices.
   Windows has no setting that delays the picture of every program. Some players, for example VLC, can shift

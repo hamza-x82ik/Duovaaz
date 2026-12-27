@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   lock-screen controls. Lost headphones pause the sound until the user chooses.
 - Protocol version 2 beside version 1. Phones with the older app keep working as microphones.
 - Pairing on the PC no longer needs VB-CABLE first.
+- An independent review of this mode found two mistakes, which are corrected: if the start of the sound was late, up to
+  0.1 seconds from a muted time could be heard after Unmute, and a question could still be answered a moment after its
+  60 seconds.
 
 ### Renamed
 
