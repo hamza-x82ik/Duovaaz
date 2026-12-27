@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
 using PocketMic.Core.Audio;
@@ -125,6 +126,25 @@ public class SystemAudioTests
         capture.Stop();
         await capture.Released.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.Equal(0, audio.Open);
+    }
+
+    /// <summary>Like clicks and messages: short sounds with pauses. 10 ms too much for each pause would soon be a long delay.</summary>
+    [Fact]
+    public async Task Many_pauses_do_not_add_up_to_a_delay()
+    {
+        var audio = new FakeAudio { Playing = false };
+        int frames = 0;
+        var clock = Stopwatch.StartNew();
+        var capture = new SoundCapture(audio, "speakers", () => 1, (_, _) => Interlocked.Increment(ref frames), (_, _) => { });
+        for (int i = 0; i < 40; i++)
+        {
+            audio.Playing = i % 2 == 0;
+            await Task.Delay(80, TestContext.Current.CancellationToken);
+        }
+        double ahead = Volatile.Read(ref frames) * 10 - clock.Elapsed.TotalMilliseconds;
+        capture.Stop();
+        await capture.Released.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        Assert.True(ahead < 40, $"{ahead:F0} ms more sound than time after 20 pauses");
     }
 
     [Fact]

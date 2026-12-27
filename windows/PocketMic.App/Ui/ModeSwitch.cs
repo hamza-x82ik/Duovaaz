@@ -31,6 +31,7 @@ internal sealed class ModeSwitch : Block
         _showing = true;                                     // this is not a click
         (_microphone.Checked, _speaker.Checked) = (mode == UseMode.Microphone, mode == UseMode.Speaker);
         _showing = false;
+        Invalidate();
         if (_canSwitch == canSwitch) return;
         _canSwitch = canSwitch;
         foreach (var button in new[] { _microphone, _speaker })
@@ -62,6 +63,19 @@ internal sealed class ModeSwitch : Block
         using var shape = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height / 2f);
         using var fill = new SolidBrush(Colors.Card);
         g.FillPath(fill, shape);
+        if (Colors.Switch.ToArgb() == Colors.Card.ToArgb())
+        {
+            // White on white needs an edge: a soft shadow, as in the design.
+            var chosen = _speaker.Checked ? _speaker.Bounds : _microphone.Bounds;
+            using var shade = new SolidBrush(Color.FromArgb(14, 0, 0, 0));
+            for (float grow = 3; grow > 0; grow--)
+            {
+                var around = RectangleF.Inflate(chosen, this.Px(1) * (grow - 0.5f), this.Px(1) * (grow - 0.5f));
+                around.Offset(0, this.Px(1));
+                using var soft = Shapes.Rounded(around, around.Height / 2);
+                g.FillPath(shade, soft);
+            }
+        }
         if (!SystemInformation.HighContrast) return;
         using var edge = new Pen(Colors.Outline);
         g.DrawPath(edge, shape);

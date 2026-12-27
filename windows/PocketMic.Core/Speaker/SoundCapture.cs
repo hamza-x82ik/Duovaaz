@@ -81,18 +81,22 @@ internal sealed class SoundCapture
     {
         long lastSound = Stopwatch.GetTimestamp(), checkedAt = lastSound;
         long given = 0;                                         // pairs of silence since the last sound
+        // The first packet after a pause also covers its own 10 ms, for which silence was already sent. The next
+        // pause gets that much less silence. Otherwise every pause would add 10 ms of delay on the phone.
+        long ahead = 0;
         while (!_stop)
         {
             loopback.Wait(10);
-            bool any = false;
+            int read = 0;
             while (!_stop && loopback.Read() is { Length: > 0 } pairs)
             {
                 maker.Add(pairs);
-                any = true;
+                read += pairs.Length / 2;
             }
             long now = Stopwatch.GetTimestamp();
-            if (any)
+            if (read > 0)
             {
+                if (given > 0) ahead += given + read - (long)(Stopwatch.GetElapsedTime(lastSound, now).TotalSeconds * loopback.SampleRate);
                 (lastSound, given) = (now, 0);
                 works();
                 continue;
@@ -101,7 +105,8 @@ internal sealed class SoundCapture
             var quiet = Stopwatch.GetElapsedTime(lastSound, now);
             if (quiet.TotalMilliseconds > QuietAfterMs)
             {
-                long owed = (long)(quiet.TotalSeconds * loopback.SampleRate) - given;
+                long owed = (long)(quiet.TotalSeconds * loopback.SampleRate) - given - ahead;
+                if (owed <= 0) continue;
                 // After sleep there is no point in making up for hours.
                 given += owed;
                 maker.AddSilence((int)Math.Min(owed, loopback.SampleRate / 10));

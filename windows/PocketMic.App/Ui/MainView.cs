@@ -359,8 +359,10 @@ internal sealed class StatusBand : Block
 
         var bar = Bar(Width);
         bool warning = _facts.Mood == Mood.Attention && !SystemInformation.HighContrast;
+        // Muted turns the theme around. Its bar is black on white, or white on black.
+        var lit = _facts.Mood == Mood.Muted ? field.Text : Colors.Meter;
         MeterDrawing.Bar(g, bar, _meter, Color.FromArgb(56, field.Text),
-            warning ? _meter.NearClipping ? Palette.WarningClip : Palette.WarningMeter : _meter.NearClipping ? Colors.NearClipping : Colors.Meter,
+            warning ? _meter.NearClipping ? Palette.WarningClip : Palette.WarningMeter : _meter.NearClipping ? Colors.NearClipping : lit,
             field.Text, DeviceDpi / 96.0);
         var label = new Rectangle(x, bar.Bottom + this.Px(5), width, this.Font(TextSize.Supporting).Height);
         TextRenderer.DrawText(g, _facts.MeterLabel, this.Font(TextSize.Supporting), label, field.Text, Scaling.Line | TextFormatFlags.EndEllipsis);

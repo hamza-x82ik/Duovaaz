@@ -47,7 +47,7 @@ windows SpeakerServerTests 10
 windows SpeakerSharingTests 21
 windows SpeakerWindowTests 7
 windows StorageTests 14
-windows SystemAudioTests 11
+windows SystemAudioTests 12
 windows WindowTests 6
 
 # On an Android 13 emulator

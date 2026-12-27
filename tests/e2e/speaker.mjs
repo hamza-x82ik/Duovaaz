@@ -9,10 +9,12 @@ import { checkDelays, checkMute, checkNothingHeard, checkRecovery, checkStream }
 import { check, java, receiverExe, relay, run, senderLib, sleep, waitFor } from "./tools.mjs";
 
 const seconds = Number(process.env.E2E_SECONDS ?? 30);
+const only = new RegExp(process.env.E2E_ONLY ?? "");  // for the long run, see speaker-long.yml
 const MAX_DELAY_MS = 300;                          // a guard against mistakes, not a promise
 
 /** One laptop and one phone that are already paired. The scenario plays both users. */
 async function scenario(name, port, { drift = 0, link = false, play }) {
+  if (!only.test(name)) return true;
   const data = mkdtempSync(path.join(tmpdir(), "duovaaz-speaker-"));
   const laptop = run(receiverExe, ["run", "--test-sink", "--test-tone", "--port", String(port), "--pair"], { POCKETMIC_DATA: data });
   let phone, proxy;
@@ -81,11 +83,13 @@ const listen = async ({ phone, tell, ask, rows, laptop, shares }) => {
   checkNothingHeard(measured, { from: stopped + 50, to: stopped + 1200, what: "after Stop" });
   const during = shares().filter((s) => s.phase === "Sharing" && s.time > live + 3000 && s.time < end);
   const [first, last] = [during[0], during.at(-1)], n = last.Numbers;
+  // Five moments of the whole time, so that growth can be told from the first fill-up.
+  const over = (key) => [0, 1, 2, 3, 4].map((i) => during[Math.round((during.length - 1) * i / 4)][key]).join(", ");
   const cpu = (last.cpuMs - first.cpuMs) / (last.time - first.time) * 100;
   check(n.Dropped === 0, `the laptop dropped ${n.Dropped} frames`);
   return `${describe(result)}. Laptop: source open after ${n.CaptureOpenMs.toFixed(0)} ms, first frame ${n.FirstFrameMs.toFixed(0)} ms, `
     + `phone plays ${n.FirstPlayingMs.toFixed(0)} ms after the approval, CPU ${cpu.toFixed(1)} % of one core with the test tools, `
-    + `memory ${first.memoryMb} to ${last.memoryMb} MB, managed ${first.heapMb} to ${last.heapMb} MB, handles ${first.handles} to ${last.handles}`;
+    + `memory ${over("memoryMb")} MB, managed ${over("heapMb")} MB, handles ${over("handles")}. Phone program: ${measured[3].memoryMb} to ${measured.at(-5).memoryMb} MB`;
 };
 
 const first = [
@@ -174,8 +178,10 @@ results.push(...await Promise.all([
       await sleep(22000);
       const times = (p, word) => p.lines.filter((l) => l.time >= since && l.text.startsWith(word)).map((l) => Number(l.text.split(" ")[1]));
       const delays = checkDelays(times(laptop, "PULSE "), times(phone, "HEARD "), { maxMs: MAX_DELAY_MS });
+      const bufferMs = rows().at(-1).depthMs;
+      check(bufferMs <= 90, `the pauses between the pulses have filled the phone's buffer to ${bufferMs} ms`);
       return `${delays.length} pulses from the test source to the test loudspeaker: middle ${middle(delays)} ms, from ${delays[0]} to ${delays.at(-1)} ms. `
-        + `40 ms of it are the pretend loudspeaker, ${rows().at(-1).depthMs} ms the buffer of the phone`;
+        + `40 ms of it are the pretend loudspeaker, ${bufferMs} ms the buffer of the phone`;
     },
   }),
 ]));
