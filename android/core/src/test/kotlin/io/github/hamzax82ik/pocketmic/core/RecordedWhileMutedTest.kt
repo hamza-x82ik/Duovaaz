@@ -252,8 +252,10 @@ class RecordedWhileMutedTest {
         clock += 5_000_000
         reader.read(ShortArray(rate / 100))                // a normal read before: 5 ms old
         Thread.sleep(2)
+        // The Unmute happens somewhere inside the call. Muted sound is from before it, fresh sound from after it.
+        val before = System.nanoTime()
         s.setMuted(false)
-        val unmuted = System.nanoTime()                    // a moment after the real one, so this is strict
+        val unmuted = if (recordedMs < 0) before else System.nanoTime()
         val recorded = unmuted + (recordedMs * 1e6).toLong()
         clock = maxOf(clock, minOf(recorded, unmuted))
         held = maxOf(0, unmuted + arrivesMs * 1_000_000 - clock)
