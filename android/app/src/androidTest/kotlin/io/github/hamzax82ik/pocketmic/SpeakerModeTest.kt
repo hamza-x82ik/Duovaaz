@@ -1,0 +1,304 @@
+package io.github.hamzax82ik.pocketmic
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import androidx.lifecycle.Lifecycle
+import io.github.hamzax82ik.pocketmic.core.Interruption
+import io.github.hamzax82ik.pocketmic.core.SessionReason
+import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Speaker mode in the real app: consent, Mute, Stop, headphones, other apps and the notification. */
+class SpeakerModeTest : SpeakerOnDevice() {
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    private fun card() = notifications.activeNotifications.singleOrNull()?.notification
+    private fun title() = card()?.extras?.getCharSequence("android.title")?.toString()
+    private fun button(name: String): PendingIntent {
+        until("$name in the notification") { card()?.actions.orEmpty().any { it.title == name } }
+        return card()!!.actions.first { it.title == name }.actionIntent
+    }
+
+    @Test
+    fun startAsksFirstAndPlaysWithoutTheMicrophone() {
+        assertEquals("This job must not allow the microphone.", PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+        open()
+        waitFor("Ready")
+        screenshot("ready")
+        tap("Start")
+        waitFor("Waiting")
+        until("the request") { sharing.requests.size == 1 }
+        until("the notification") { title() == "Waiting" }
+        Thread.sleep(500)
+        assertEquals("nothing may play before the answer", 0f, level())
+        sharing.approved = sharing.requests.single()
+        untilPlaying()
+        waitFor("Playing")
+        until("the notification") { title() == "Playing" }
+        screenshot("playing")
+        assertTrue("first sound after ${Speaker.numbers?.firstSoundMs} ms", (Speaker.numbers?.firstSoundMs ?: 9999) < 3000)
+        println("Speaker mode on this emulator: ${Speaker.numbers}")
+        assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+        val service = shell("dumpsys activity services ${context.packageName}")
+        assertTrue("a media service, not a microphone service:\n$service", "types=00000002" in service || "types=0x00000002" in service)
+
+        tap("Stop")
+        assertOver()
+        assertTrue(laptop.ends.last() == SessionReason(sharing.approved!!, "stopped"))
+    }
+
+    @Test
+    fun anInvitationNeedsPlay() {
+        open()
+        laptop.ask(ONE)
+        waitFor("Play audio?")
+        screenshot("invitation")
+        sharing.approved = ONE
+        Thread.sleep(800)
+        assertTrue("accepted without a tap", sharing.accepted.isEmpty() && phase == SpeakerPhase.INVITED)
+        assertTrue("a notification before the answer", notifications.activeNotifications.isEmpty())
+        tap("Play")
+        until("the answer") { sharing.accepted == listOf(ONE) }
+        untilPlaying()
+        tap("Stop")
+        assertOver()
+
+        sharing.approved = null
+        laptop.ask(TWO)
+        waitFor("Play audio?")
+        tap("Decline")
+        until("the answer") { laptop.ends.last() == SessionReason(TWO, "declined") }
+        waitFor("Start")
+        assertEquals(listOf(ONE), sharing.accepted)
+    }
+
+    @Test
+    fun onlyAnOpenAppCanBeInvited() {
+        open()
+        window!!.moveToState(Lifecycle.State.CREATED)      // another app is in front
+        until("the phone to leave") { !Speaker.status.value.linked }
+        val before = laptop.hellos.size
+        Thread.sleep(1500)
+        assertEquals("the app in the background called the laptop", before, laptop.hellos.size)
+        window!!.moveToState(Lifecycle.State.RESUMED)
+        until("the phone to be back") { Speaker.status.value.linked }
+    }
+
+    @Test
+    fun muteWorksOnTheScreenAndInTheNotification() {
+        open()
+        tap("Start")
+        tap("Mute")                                        // before anybody has answered
+        assertTrue(Speaker.status.value.muted)
+        until("the request") { sharing.requests.isNotEmpty() }
+        sharing.approved = sharing.requests.last()
+        until("the muted state") { sharing.state == "muted" }
+        waitFor("Muted")
+        waitFor("Playback is muted. The laptop is still sharing.")
+        screenshot("muted")
+        level()
+        Thread.sleep(500)
+        assertEquals("sound while muted", 0f, level())
+        button("Unmute").send()
+        untilPlaying()
+        assertEquals("Unmute asks the laptop for new sound", 1, laptop.marks.size)
+        button("Mute").send()
+        until("the muted state") { Speaker.status.value.muted && sharing.state == "muted" }
+        level()
+        Thread.sleep(300)
+        assertEquals("sound while muted", 0f, level())
+        button("Stop").send()
+        assertOver()
+    }
+
+    @Test
+    fun buttonsOfAnOldNotificationDoNothing() {
+        open()
+        val old = play()
+        val stop = button("Stop")
+        val mute = button("Mute")
+        tap("Stop")
+        assertOver()
+        val new = play()
+        assertNotEquals(old, new)
+        mute.send()
+        stop.send()
+        Thread.sleep(800)
+        assertEquals(new, Speaker.session)
+        assertFalse(Speaker.status.value.muted)
+        assertEquals(SpeakerPhase.PLAYING, phase)
+    }
+
+    @Test
+    fun muteSurvivesALostConnection() {
+        open()
+        play()
+        tap("Mute")
+        until("the muted state") { sharing.state == "muted" }
+        laptop.goOffline()
+        waitFor("Reconnecting")
+        waitFor("Still muted")
+        screenshot("reconnecting-muted")
+        laptop.comeBack()
+        until("the session", 20) { phase == SpeakerPhase.PLAYING && sharing.streams == 2L }
+        level()
+        Thread.sleep(500)
+        assertTrue(Speaker.status.value.muted)
+        assertEquals("sound while muted", 0f, level())
+        tap("Muted. Tap to unmute")
+        untilPlaying()
+    }
+
+    @Test
+    fun lostHeadphonesPauseUntilTheUserChooses() {
+        var connected = listOf(Headphones(9001, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, null))
+        val output = Speaker.output(context)
+        val real = output.headphones
+        output.headphones = { connected }
+        try {
+            open()
+            play()
+            waitFor("Playing HP ZBook audio through headphones.")
+            assertEquals("headphones", laptop.reports.last().output)
+
+            connected = emptyList()
+            onMain { output.devicesChanged() }
+            assertEquals(SpeakerPhase.PAUSED to Interruption.NO_OUTPUT, phase to Speaker.status.value.interruption)
+            level()
+            waitFor("Headphones disconnected. Choose where to play.")
+            screenshot("headphones-gone")
+            until("the report") { sharing.state == "no_output" }
+            Thread.sleep(500)
+            assertEquals("sound came out of the loudspeaker", 0f, level())
+
+            connected = listOf(Headphones(9002, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, null))
+            onMain { output.devicesChanged() }
+            Thread.sleep(800)
+            assertEquals("plugging in again is not an answer", SpeakerPhase.PAUSED, phase)
+
+            tap("Choose output")
+            tap("Phone speaker")
+            untilPlaying()
+            assertEquals(2L, sharing.streams)
+            until("the report") { laptop.reports.last().output == "speaker" }
+        } finally {
+            onMain { Speaker.stop() }
+            output.headphones = real
+        }
+    }
+
+    @Test
+    fun anotherAppPausesOrEndsPlayback() {
+        fun request(kind: Int) = AudioFocusRequest.Builder(kind)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+            .setOnAudioFocusChangeListener { }.build()
+        open()
+        play()
+        val short = request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        onMain { audio.requestAudioFocus(short) }
+        waitFor("Interrupted")
+        level()
+        assertEquals(SpeakerPhase.PAUSED to Interruption.OTHER_APP, phase to Speaker.status.value.interruption)
+        Thread.sleep(300)
+        assertEquals("sound during the pause", 0f, level())
+        onMain { audio.abandonAudioFocusRequest(short) }
+        untilPlaying()
+
+        val music = request(AudioManager.AUDIOFOCUS_GAIN)
+        onMain { audio.requestAudioFocus(music) }
+        assertOver()
+        assertEquals("focus", Speaker.status.value.ended?.reason)
+        onMain { audio.abandonAudioFocusRequest(music) }
+        Thread.sleep(800)
+        assertEquals("nothing may start again by itself", SpeakerPhase.IDLE, phase)
+    }
+
+    @Test
+    fun theVolumeIsThatOfThePhone() {
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        open()
+        play()
+        try {
+            onMain { Speaker.output(context).setVolume(0) }
+            waitFor("Volume off")
+            until("the report") { laptop.reports.last().volume == 0f }
+            level()
+            Thread.sleep(300)
+            assertEquals("the level is measured after the volume", 0f, level())
+            onMain { Speaker.output(context).setVolume(100) }
+            untilPlaying()
+            assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        } finally {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
+    }
+
+    @Test
+    fun playbackEndsWithItsService() {
+        open()
+        play()
+        context.stopService(Intent(context, SpeakerService::class.java))
+        assertOver()
+    }
+
+    @Test
+    fun playbackGoesOnWithTheScreenOff() {
+        open()
+        play()
+        shell("input keyevent KEYCODE_SLEEP")
+        Thread.sleep(3000)
+        val reports = laptop.reports.size
+        Thread.sleep(3000)
+        assertTrue("the phone stopped reporting", laptop.reports.size >= reports + 2)
+        assertEquals("playing", sharing.state)
+        assertTrue(level() > 0.01f)
+        shell("input keyevent KEYCODE_WAKEUP")
+        shell("wm dismiss-keyguard")
+    }
+
+    @Test
+    fun changingTheModeStartsNothing() {
+        store.speakerMode = null
+        store.askForMode = true
+        window = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+        waitFor("How do you want to use this phone?")
+        screenshot("choose")
+        Thread.sleep(500)
+        assertTrue("connected before the choice", laptop.hellos.isEmpty())
+        tap("Speaker")
+        until("the phone to be ready for invitations") { Speaker.status.value.linked }
+        assertEquals(true, store.speakerMode)
+        assertFalse(store.askForMode)
+        assertEquals(SpeakerPhase.IDLE, phase)
+
+        tap("Microphone")
+        waitFor("Sensitivity")
+        until("the phone to leave") { !Speaker.status.value.linked }
+        assertTrue(MicService.state.value is SessionState.Stopped)
+        tap("Speaker")
+        waitFor("Volume and output")
+
+        val session = play()
+        assertFalse("the switch during a session", shows("Microphone"))
+        MicService.start(context)                          // the command itself, without any button
+        Thread.sleep(800)
+        assertTrue("both directions at once", MicService.state.value is SessionState.Stopped)
+        assertEquals(session, Speaker.session)
+    }
+
+    private companion object {
+        const val ONE = "0123456789abcdef0123456789abcdef"
+        const val TWO = "fedcba9876543210fedcba9876543210"
+    }
+}

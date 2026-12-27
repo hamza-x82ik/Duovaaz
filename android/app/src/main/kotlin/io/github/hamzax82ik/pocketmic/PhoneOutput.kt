@@ -32,6 +32,9 @@ internal data class OutputState(
     val headphonesConnected: Boolean = false,
 )
 
+/** Connected headphones. [device] is null only for the ones that a test makes up. */
+internal class Headphones(val id: Int, val type: Int, val device: AudioDeviceInfo?)
+
 /**
  * Where the sound of the laptop comes out: the loudspeaker or headphones, how loud, and whether
  * another app or a call needs the output.
@@ -59,7 +62,7 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     private var focus: AudioFocusRequest? = null
 
     /** The headphones that were chosen for this session, or null for the loudspeaker. */
-    @Volatile private var chosen: AudioDeviceInfo? = null
+    @Volatile private var chosen: Headphones? = null
     @Volatile private var track: AudioOutput? = null
 
     private val mutableState = MutableStateFlow(OutputState())
@@ -68,13 +71,13 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     // ---------- Read by the player and the reports ----------
 
     override fun open(): SoundOut {
-        val device = chosen
+        val wanted = chosen
         // They can disappear in the moment before the first sound.
-        if (device != null && headphones().none { it.id == device.id }) throw IOException("The headphones are not connected anymore.")
-        return AudioOutput.open(device ?: loudspeaker()).also { opened ->
+        if (wanted != null && headphones().none { it.id == wanted.id }) throw IOException("The headphones are not connected anymore.")
+        return AudioOutput.open(wanted.device()).also { opened ->
             track = opened
             // The last safety net, in case Android changes the route without any other sign.
-            opened.onRouted { now -> main.post { if (track === opened && chosen != null && now != null && !now.isHeadphones) gone() } }
+            opened.onRouted { now -> main.post { if (track === opened && chosen?.device != null && now != null && now.type !in EXTERNAL) gone() } }
         }
     }
 
@@ -84,7 +87,7 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
         val step = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (step == 0) return 0f
         if (Build.VERSION.SDK_INT < 28) return volume * volume           // about what Android does
-        val type = (chosen ?: loudspeaker())?.type ?: AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val type = chosen?.type ?: AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         return 10f.pow(audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, step, type) / 20).coerceIn(0f, 1f)
     }
 
@@ -146,9 +149,9 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
 
     /** The user's own choice. The only way on after the headphones were gone. */
     fun choose(headphones: Boolean) {
-        val device = if (headphones) headphones().firstOrNull() ?: return refresh() else null
+        val device = if (headphones) this.headphones().firstOrNull() ?: return refresh() else null
         chosen = device
-        track?.prefer(device ?: loudspeaker())
+        track?.prefer(device.device())
         refresh()
         listener?.resume(Interruption.NO_OUTPUT)
     }
@@ -166,33 +169,35 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     }
 
     private val devices = object : AudioDeviceCallback() {
-        override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) {
-            known = headphones().map { it.id }.toSet()
-            if (removed.any { it.id == chosen?.id }) gone() else refresh()
-            main.postDelayed(::refresh, 500)               // every output has its own volume, and Android changes it a bit later
-        }
+        override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) = devicesChanged()
+        override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) = devicesChanged()
+    }
 
-        override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) {
-            // Android also reports everything that was connected before.
-            val new = headphones().firstOrNull { it.id !in known }
-            known = headphones().map { it.id }.toSet()
-            // From the loudspeaker to new headphones is what everybody expects, and more private. After
-            // an interruption the user chooses, even if the same headphones are back.
-            if (new != null && chosen == null) {
-                chosen = new
-                track?.prefer(new)
-            }
-            refresh()
-            main.postDelayed(::refresh, 500)
+    /** Something was plugged in or out. Android also calls this for everything that was connected before. */
+    internal fun devicesChanged() {
+        val now = headphones()
+        val new = now.firstOrNull { it.id !in known }
+        known = now.map { it.id }.toSet()
+        // Headphones that come back have a new number. So after an interruption the user always chooses.
+        if (chosen != null && now.none { it.id == chosen?.id }) gone()
+        // From the loudspeaker to new headphones is what everybody expects, and more private.
+        else if (new != null && chosen == null) {
+            chosen = new
+            track?.prefer(new.device())
         }
+        refresh()
+        main.postDelayed(::refresh, 500)                   // every output has its own volume, and Android changes it a bit later
     }
 
     private fun outputs() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
-    private fun headphones() = outputs().filter { it.isHeadphones }
-    private fun loudspeaker() = outputs().firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
 
-    /** Everything that is connected to the phone and is not its own loudspeaker. */
-    private val AudioDeviceInfo.isHeadphones get() = type in EXTERNAL
+    /** Everything that is connected to the phone and is not its own loudspeaker. A test can make some up. */
+    @Volatile internal var headphones: () -> List<Headphones> = {
+        outputs().filter { it.type in EXTERNAL }.map { Headphones(it.id, it.type, it) }
+    }
+
+    /** What Android is asked to use. Without headphones, that is the loudspeaker. */
+    private fun Headphones?.device() = if (this == null) outputs().firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } else device
 
     // ---------- Calls and other apps ----------
 

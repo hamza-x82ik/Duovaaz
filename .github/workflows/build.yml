@@ -151,13 +151,13 @@ jobs:
         run: node tests/e2e/run.mjs
 
   android-13:
-    # Three emulators at the same time: for the app, locked with a PIN, and for updates.
+    # Four emulators at the same time: for the app, locked with a PIN, for updates, and for Speaker mode.
     name: App on an Android 13 emulator (${{ matrix.part }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [app, locked phone, update]
+        part: [app, locked phone, update, speaker]
     timeout-minutes: 20
     env:
       ANDROID_AVD_HOME: /home/runner/avd
@@ -225,6 +225,33 @@ jobs:
           failed=0
           run locked-without-notifications $app.LockPageWithoutNotificationsTest || failed=1
           run locked $app.NotificationCardTest,$app.LockPageTest || failed=1
+          exit $failed
+      # The microphone stays forbidden until the last test, whose base class allows it.
+      - name: Speaker mode without the microphone
+        if: matrix.part == 'speaker'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:installDebug :app:installDebugAndroidTest -q)
+          $adb shell wm size 1080x2400
+          $adb shell wm density 480
+          $adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+          sleep 3
+          mkdir -p results
+          run() {
+            $adb shell am instrument -w -r -e class "$2" $app.test/androidx.test.runner.AndroidJUnitRunner > results/$1.txt
+            node tests/tools/check-results.mjs $1 results/$1.txt || { cat results/$1.txt; return 1; }
+          }
+          failed=0
+          run speaker $app.SpeakerModeTest || failed=1
+          # A real call from the emulator's own exchange, when the test asks for it.
+          wait_for() { for i in $(seq 1 60); do $adb shell ls /data/local/tmp/$1 > /dev/null 2>&1 && return; sleep 0.5; done; }
+          $adb shell rm -f /data/local/tmp/call-now /data/local/tmp/hang-up-now
+          (wait_for call-now; $adb emu gsm call 5550100; wait_for hang-up-now; $adb emu gsm cancel 5550100) &
+          run speaker-call $app.SpeakerCallTest || failed=1
+          run speaker-leave $app.SpeakerRestartTest#leave || failed=1
+          run speaker-back $app.SpeakerRestartTest#comeBack || failed=1
+          run speaker-locked $app.SpeakerLockTest || failed=1
           exit $failed
       # The last version that was called PocketMic is commit 1e43b58.
       - name: Update from PocketMic to Duovaaz keeps the paired laptop
