@@ -74,6 +74,28 @@ public sealed class SpeakerServerTests : IAsyncLifetime
         return phone;
     }
 
+    /// <summary>The threads that all tasks share are often busy for a moment. The sound must not notice it.</summary>
+    [Fact]
+    public async Task Busy_shared_threads_do_not_delay_the_sound()
+    {
+        await using var phone = await Connect();
+        await Share(phone);
+        ThreadPool.GetMinThreads(out int workers, out _);
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            for (int i = 0; i < workers * 4; i++) ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(5000), null);
+            Thread.Sleep(600);                                 // on purpose without await: nothing shared may be needed
+        }
+        finally { release.Set(); }
+        for (uint i = 0; i < 50; i++)
+        {
+            var frame = await phone.Next();
+            Assert.Equal(i, SoundHeader.Parse(frame.Payload.Span, 960, out var _).Sequence);
+        }
+        Assert.Equal(0, _sharing.Status.Numbers.Dropped);
+    }
+
     private static async Task<string> ErrorOf(Phone phone)
     {
         string code = (await phone.Expect(MessageType.Error, MessageJson.Default.ErrorMessage)).Code;

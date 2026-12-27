@@ -20,7 +20,7 @@ public sealed class SpeakerSharingTests : IDisposable
         public Outbox Out { get; } = new();
 
         /// <summary>Everything that would have been sent until now.</summary>
-        public async Task<List<Frame>> Sent()
+        public Task<List<Frame>> Sent() => Task.Run(() =>
         {
             var frames = new List<Frame>();
             using var soon = new CancellationTokenSource(50);
@@ -28,13 +28,13 @@ public sealed class SpeakerSharingTests : IDisposable
             {
                 while (true)
                 {
-                    byte[] data = await Out.TakeAsync(soon.Token);
+                    byte[] data = Out.Take(soon.Token);
                     frames.Add(new Frame((MessageType)data[4], data.AsMemory(5)));
                 }
             }
             catch (OperationCanceledException) { }
             return frames;
-        }
+        });
     }
 
     private const string PhoneSession = "0123456789abcdef0123456789abcdef", Other = "ffffffffffffffffffffffffffffffff";
@@ -363,7 +363,7 @@ public sealed class SpeakerSharingTests : IDisposable
     }
 
     [Fact]
-    public async Task A_slow_network_loses_the_oldest_sound_but_no_message()
+    public void A_slow_network_loses_the_oldest_sound_but_no_message()
     {
         var box = new Outbox();
         box.Sound([0]);
@@ -373,7 +373,7 @@ public sealed class SpeakerSharingTests : IDisposable
         Assert.Equal(16, box.Dropped);
         var order = new List<byte>();
         using var soon = new CancellationTokenSource(50);
-        try { while (true) order.Add((await box.TakeAsync(soon.Token))[0]); }
+        try { while (true) order.Add(box.Take(soon.Token)[0]); }
         catch (OperationCanceledException) { }
         Assert.Equal([200, 100, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25], order);
     }

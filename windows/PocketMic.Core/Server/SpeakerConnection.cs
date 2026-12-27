@@ -22,11 +22,19 @@ internal sealed class SpeakerConnection(SslStream tls, string deviceId, string d
 
     protected override void Receive(Frame frame) => sharing.Receive(this, frame);
 
-    protected override async Task SendLoopAsync(CancellationToken ct)
+    /// <summary>
+    /// Sound is sent by a thread of its own. The threads that Windows shares between all tasks can
+    /// be busy for longer than the 100 ms that <see cref="Outbox"/> holds, and then sound would be lost.
+    /// </summary>
+    protected override Task SendLoopAsync(CancellationToken ct) =>
+        Task.Factory.StartNew(() => SendLoop(ct), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private void SendLoop(CancellationToken ct)
     {
+        Thread.CurrentThread.Priority = ThreadPriority.Highest;
         try
         {
-            while (true) await SendAsync(await Out.TakeAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            while (true) SendAsync(Out.Take(ct), ct).GetAwaiter().GetResult();
         }
         catch (Exception e) when (IsClosed(e)) { }
         // Reading has to end as well. Otherwise a half-broken connection would look healthy.

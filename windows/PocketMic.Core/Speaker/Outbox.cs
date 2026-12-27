@@ -70,12 +70,12 @@ public sealed class Outbox
         }
     }
 
-    /// <summary>Waits for the next piece to send.</summary>
-    public async Task<byte[]> TakeAsync(CancellationToken ct)
+    /// <summary>Waits for the next piece to send. Blocks, because sound has a thread of its own.</summary>
+    public byte[] Take(CancellationToken ct)
     {
         while (true)
         {
-            await _signal.WaitAsync(ct).ConfigureAwait(false);
+            _signal.Wait(ct);
             lock (_lock)
             {
                 if (_messages.TryDequeue(out var message)) return message;
