@@ -134,7 +134,15 @@ class SpeakerClient(
     private var ended: SpeakerEnd? = null
     private var refusal: ErrorInfo? = null                  // the laptop does not want this phone
     private var retryNow = false
-    private var mark = 0L
+    private var mark = 0L                                    // the newest one that was sent
+
+    /**
+     * Sound from a muted time may still be on its way. True from Mute until the laptop has returned a
+     * mark that was sent after Unmute. It belongs to the session and not to a stream, because a START
+     * can be on its way as well. While it is true, no stream may play.
+     */
+    private var stale = false
+    private var freshFrom = 0L                               // the first mark after the last Unmute
     private var buffer: PlaybackBuffer? = null               // not null means that a stream is running
     private var player: SoundPlayer? = null
     private var netRuns = false
@@ -177,6 +185,7 @@ class SpeakerClient(
         if (closed || state != State.IDLE) return@change null
         begin(State.REQUESTED, newSession())
         muted = startMuted
+        stale = startMuted
         refusal = null
         link?.let(::sendAsk)
         runNet()
@@ -190,6 +199,7 @@ class SpeakerClient(
         deadline = null
         send(MessageType.ACCEPT, SessionName.serializer(), SessionName(session))
         report()
+        sendMark()
         true
     }
 
@@ -216,12 +226,12 @@ class SpeakerClient(
         if (muted == value) return@change
         muted = value
         if (value) {
+            stale = true
             buffer?.close()
             player?.gateChanged()
-        } else if (buffer != null) {
-            // What is still on its way is from the muted time. The laptop returns this mark behind it.
-            mark++
-            send(MessageType.MARK, Mark.serializer(), Mark(session!!, mark))
+        } else {
+            freshFrom = mark + 1
+            sendMark()
         }
         report()
     }
@@ -299,6 +309,7 @@ class SpeakerClient(
         hold = null
         interruptions.clear()
         mark = 0
+        stale = false
         ended = null
         limit()
     }
@@ -309,6 +320,16 @@ class SpeakerClient(
             guardRuns = true
             thread(name = "duovaaz-guard", isDaemon = true) { guard() }
         }
+    }
+
+    /**
+     * Whatever is still on its way after Unmute is from the muted time. The laptop returns this mark
+     * behind it. A laptop whose user has not approved yet ignores it, so START sends another one.
+     */
+    private fun sendMark() {
+        if (!stale || muted || state != State.AGREED) return
+        mark++
+        send(MessageType.MARK, Mark.serializer(), Mark(session!!, mark))
     }
 
     private fun finish(reason: String, tell: Boolean, message: String? = null) {
@@ -339,7 +360,7 @@ class SpeakerClient(
         }
         stopSound()
         hold = null
-        val fresh = PlaybackBuffer(start.stream, open = !muted)
+        val fresh = PlaybackBuffer(start.stream, open = !muted && !stale)
         buffer = fresh
         lateinit var mine: SoundPlayer
         mine = SoundPlayer(
@@ -422,13 +443,17 @@ class SpeakerClient(
                 if (state == State.AGREED) {
                     startSound(start)
                     report()
+                    sendMark()
                 }
             }
             MessageType.SOUND -> buffer?.write(SoundFrame.parse(frame.payload))
             MessageType.MARK -> {
                 val answer = Messages.decode(Mark.serializer(), frame)
                 // An older mark is from before another Mute.
-                if (answer.session == session && answer.mark == mark && !muted) buffer?.open()
+                if (answer.session == session && !muted && stale && answer.mark in freshFrom..mark) {
+                    stale = false
+                    buffer?.open()
+                }
             }
             MessageType.HOLD -> {
                 val message = Messages.decode(SessionReason.serializer(), frame)
@@ -532,6 +557,7 @@ class SpeakerClient(
                     state = State.AGREED
                     deadline = null
                     report()
+                    sendMark()
                 }
             }
         }

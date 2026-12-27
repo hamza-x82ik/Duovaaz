@@ -16,6 +16,7 @@ core ReadBoundaryAudit 1
 core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
 core SpeakerClientTest 20
+core SpeakerMuteTest 15
 core StartupAudit 2
 
 # Screens drawn on a computer

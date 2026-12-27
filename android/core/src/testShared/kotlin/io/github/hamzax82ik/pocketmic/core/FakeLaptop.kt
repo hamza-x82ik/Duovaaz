@@ -1,5 +1,6 @@
 package io.github.hamzax82ik.pocketmic.core
 
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
 import java.io.OutputStream
@@ -29,6 +30,7 @@ class FakeLaptop(private val tls: SSLContext) : Closeable {
     val hellos = CopyOnWriteArrayList<SpeakerHello>()
     val frames = CopyOnWriteArrayList<Frame>()
     @Volatile var answer: ByteArray = READY
+    @Volatile var beforeReady: () -> Unit = {}
     @Volatile private var output: OutputStream? = null
     private var sequence = 0
     private val writing = Any()
@@ -55,6 +57,7 @@ class FakeLaptop(private val tls: SSLContext) : Closeable {
             socket.useClientMode = false
             val reader = FrameReader(socket.inputStream, speakerMode = true)
             hellos += Messages.decode(SpeakerHello.serializer(), reader.read() ?: return)
+            beforeReady()
             socket.outputStream.write(answer)
             output = socket.outputStream
             while (true) {
@@ -78,6 +81,21 @@ class FakeLaptop(private val tls: SSLContext) : Closeable {
         } catch (_: IOException) {
             // The phone has closed the connection. The test looks at what the phone does.
         }
+    }
+
+    private var network: OutputStream? = null
+    private val onTheWay = ByteArrayOutputStream()
+
+    /** From now on, everything that is sent stays on its way, in its order, until [deliver]. */
+    fun delay() = synchronized(writing) {
+        network = output
+        output = onTheWay
+    }
+
+    fun deliver() = synchronized(writing) {
+        output = network
+        write(onTheWay.toByteArray())
+        onTheWay.reset()
     }
 
     fun start(session: String, stream: Long = 1) {
