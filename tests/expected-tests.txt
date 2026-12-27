@@ -26,6 +26,8 @@ preview MatrixAudit 1
 preview MeterBallisticsTest 5
 preview ScreenTest 4
 preview SessionCardTest 4
+preview SpeakerFactsTest 8
+preview SpeakerScreenTest 8
 
 # Windows receiver and window
 windows AudioTests 14

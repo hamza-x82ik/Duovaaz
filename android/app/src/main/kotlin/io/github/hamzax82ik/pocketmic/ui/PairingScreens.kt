@@ -77,7 +77,7 @@ fun Page(title: String?, onBack: () -> Unit, insets: WindowInsets, buttons: @Com
 }
 
 @Composable
-private fun Title(text: String) {
+internal fun Title(text: String) {
     // Very large text would leave no room for anything else, so titles stop growing at 40 dp.
     val type = LocalMicType.current.page
     val size = with(LocalDensity.current) { min(type.fontSize.toDp(), 40.dp).toSp() }
@@ -85,7 +85,7 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun Body(text: String, quiet: Boolean = false) =
+internal fun Body(text: String, quiet: Boolean = false) =
     Text(text, style = LocalMicType.current.body, color = if (quiet) LocalMicColors.current.secondary else LocalMicColors.current.text)
 
 // ---------- First launch ----------
@@ -103,7 +103,7 @@ fun FirstScreen(
     val type = LocalMicType.current
     val colors = LocalMicColors.current
     Box(Modifier.padding(top = 6.dp)) { logo() }
-    Title("Use this phone as your laptop\u2019s microphone")
+    Title("Use this phone as your laptop\u2019s microphone or speaker")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Step(1, "On the laptop, open Duovaaz and choose ", "Pair phone")
         Step(2, "Scan the code it shows. Pairing never turns the mic on.")

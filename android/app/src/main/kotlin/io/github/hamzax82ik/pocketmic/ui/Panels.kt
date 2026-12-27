@@ -175,7 +175,7 @@ private fun QuestionCard(question: Overlay.Question, insets: WindowInsets, modif
 // ---------- The contents of the panels ----------
 
 @Composable
-private fun Hint(text: String) = Text(text, style = LocalMicType.current.body, color = LocalMicColors.current.secondary)
+internal fun Hint(text: String) = Text(text, style = LocalMicType.current.body, color = LocalMicColors.current.secondary)
 
 /** @param inSession the level is only shown while the microphone is in use. */
 @Composable
@@ -191,7 +191,7 @@ fun SensitivityPanel(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton("Less sensitive", { onGain((gainDb - 1).coerceIn(GAIN)) }, colors.panelRaised) { Text("\u2212", style = type.body.copy(fontSize = 20.sp), color = colors.text) }
-        GainSlider(gainDb, onGain, Modifier.weight(1f))
+        ValueSlider(gainDb, GAIN, "Sensitivity", decibels(gainDb), onGain, Modifier.weight(1f))
         RoundButton("More sensitive", { onGain((gainDb + 1).coerceIn(GAIN)) }, colors.panelRaised) { Text("+", style = type.body.copy(fontSize = 20.sp), color = colors.text) }
     }
     if (inSession) {
@@ -229,30 +229,34 @@ fun Nothing() = Text("Nothing needs your attention.", style = LocalMicType.curre
 
 /** Works with a finger, with the arrow keys and with a screen reader. */
 @Composable
-private fun GainSlider(gainDb: Int, onGain: (Int) -> Unit, modifier: Modifier) {
+internal fun ValueSlider(
+    value: Int, range: IntRange, name: String, spoken: String, onChange: (Int) -> Unit, modifier: Modifier,
+    /** How far one press of an arrow key goes. */
+    step: Int = 1,
+) {
     val colors = LocalMicColors.current
     val touches = remember { MutableInteractionSource() }
     val focused by touches.collectIsFocusedAsState()
-    val change by rememberUpdatedState(onGain)
-    val now by rememberUpdatedState(gainDb)
-    val steps = GAIN.last - GAIN.first
+    val change by rememberUpdatedState(onChange)
+    val now by rememberUpdatedState(value)
+    val steps = range.last - range.first
     Box(
         modifier.height(48.dp)
             .semantics {
-                contentDescription = "Sensitivity"
-                stateDescription = decibels(gainDb)
-                progressBarRangeInfo = ProgressBarRangeInfo(gainDb.toFloat(), GAIN.first.toFloat()..GAIN.last.toFloat(), steps - 1)
-                setProgress { change(it.roundToInt().coerceIn(GAIN)); true }
+                contentDescription = name
+                stateDescription = spoken
+                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(), steps - 1)
+                setProgress { change(it.roundToInt().coerceIn(range)); true }
             }
             .onKeyEvent {
                 val way = when (it.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> return@onKeyEvent false }
-                if (it.type == KeyEventType.KeyDown) change((now + way).coerceIn(GAIN))
+                if (it.type == KeyEventType.KeyDown) change((now + way * step).coerceIn(range))
                 true
             }
             .focusable(interactionSource = touches)
             .pointerInput(Unit) {
                 val end = 8.5.dp.toPx()                      // the middle of the knob stops here
-                fun set(x: Float) = change((GAIN.first + (x - end) / (size.width - 2 * end) * steps).roundToInt().coerceIn(GAIN))
+                fun set(x: Float) = change((range.first + (x - end) / (size.width - 2 * end) * steps).roundToInt().coerceIn(range))
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     // Sideways moves the knob, up and down still scrolls the panel.
@@ -265,7 +269,7 @@ private fun GainSlider(gainDb: Int, onGain: (Int) -> Unit, modifier: Modifier) {
                 val knob = 8.5.dp.toPx()
                 val line = 8.dp.toPx()
                 val top = Offset(0f, center.y - line / 2)
-                val at = knob + (size.width - 2 * knob) * (gainDb - GAIN.first) / steps
+                val at = knob + (size.width - 2 * knob) * (value - range.first) / steps
                 val round = CornerRadius(line / 2)
                 drawRoundRect(colors.panelRaised, top, Size(size.width, line), round)
                 drawRoundRect(colors.outline, top, Size(size.width, line), round, Stroke(1.dp.toPx()))
@@ -312,7 +316,7 @@ fun ConnectionPanel(
 }
 
 @Composable
-private fun Reading(name: String, value: String?) {
+internal fun Reading(name: String, value: String?) {
     val type = LocalMicType.current
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, Arrangement.spacedBy(14.dp)) {
         Text(name, Modifier.weight(1f), style = type.supporting, color = LocalMicColors.current.secondary)

@@ -270,19 +270,19 @@ fun TextLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 
 /** One small warning under the status. It opens a panel with the details. */
 @Composable
-fun WarningChip(icon: ImageVector, label: String, spoken: String, field: Field, onClick: () -> Unit) {
+fun WarningChip(icon: ImageVector?, label: String, spoken: String, field: Field, onClick: () -> Unit) {
     val press = rememberPress()
     Row(
         Modifier.shrinks(press).heightIn(min = 48.dp).clip(CircleShape).background(field.content.copy(alpha = 0.14f))
             .clicks(press, CircleShape, onClick = onClick).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = field.content)
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = field.content)
         Text(
             label, Modifier.weight(1f, fill = false).clearAndSetSemantics { text = AnnotatedString(spoken) },
             style = LocalMicType.current.supportingStrong, color = field.content,
         )
-        Icon(MicIcons.Forward, null, Modifier.size(15.dp), tint = field.content)
+        if (icon != null) Icon(MicIcons.Forward, null, Modifier.size(15.dp), tint = field.content)
     }
 }
 

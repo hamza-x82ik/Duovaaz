@@ -6,13 +6,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SpeakerEnd
+import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
+import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.ui.Buttons
 import io.github.hamzax82ik.pocketmic.ui.HomeFacts
 import io.github.hamzax82ik.pocketmic.ui.MicIcons
 import io.github.hamzax82ik.pocketmic.ui.Navigator
 import io.github.hamzax82ik.pocketmic.ui.NodeLook
 import io.github.hamzax82ik.pocketmic.ui.Page
+import io.github.hamzax82ik.pocketmic.ui.Output
 import io.github.hamzax82ik.pocketmic.ui.PhoneScreens
 import io.github.hamzax82ik.pocketmic.ui.PocketMicTheme
 import io.github.hamzax82ik.pocketmic.ui.ScanProblem
@@ -43,7 +48,7 @@ private fun picture(file: File, look: Look, prepare: SampleBackend.(Navigator) -
     val app = SampleBackend()
     val nav = Navigator(app)
     var frame = 0
-    val length = if ("quiet" in file.name) 200 else 50          // the hint appears after three quiet seconds
+    val length = if (file.name == "live, quiet.png") 200 else 50          // the hint appears after three quiet seconds
     app.sampleLevel = { if (frame < 25) -19f else -21f }        // one louder sound, then a steady one
     app.prepare(nav)
     val scene = ImageComposeScene(look.width, look.height, Density(1f, look.text)) {
@@ -114,6 +119,51 @@ private val screens: Map<String, SampleBackend.(Navigator) -> Unit> = linkedMapO
     "no paired laptop" to { pairedDevices = emptyList(); it.page = Page.ChooseLaptop },
 )
 
+/** A state of Speaker mode. */
+private fun sound(phase: SpeakerPhase, change: SpeakerStatus.() -> SpeakerStatus = { this }, more: SampleBackend.(Navigator) -> Unit = {}): SampleBackend.(Navigator) -> Unit = {
+    speaker = true
+    playback = SpeakerStatus(phase, "sample", linked = true).change()
+    more(it)
+}
+
+private fun ended(reason: String) = sound(SpeakerPhase.IDLE, { copy(ended = SpeakerEnd(reason)) })
+
+/** Every state of Speaker mode. The names are those of the reference pictures, if there is one. */
+private val speaker: Map<String, SampleBackend.(Navigator) -> Unit> = linkedMapOf(
+    "choose" to { modeUnknown = true },
+    "ready" to sound(SpeakerPhase.IDLE),
+    "request" to sound(SpeakerPhase.REQUESTED),
+    "request, looking" to sound(SpeakerPhase.REQUESTED, { copy(linked = false) }),
+    "request, muted" to sound(SpeakerPhase.REQUESTED, { copy(muted = true) }),
+    "offer" to sound(SpeakerPhase.INVITED),
+    "connecting" to sound(SpeakerPhase.CONNECTING),
+    "live" to sound(SpeakerPhase.PLAYING),
+    "live, headphones" to sound(SpeakerPhase.PLAYING) { output = Output(65, true, true) },
+    "mute" to sound(SpeakerPhase.PLAYING, { copy(muted = true) }),
+    "quiet" to sound(SpeakerPhase.PLAYING, { copy(quiet = true) }) { sampleLevel = { -100f } },
+    "volume off" to sound(SpeakerPhase.PLAYING) { output = Output(0) },
+    "lost" to sound(SpeakerPhase.RECONNECTING, { copy(endsAt = System.nanoTime() + 60_000_000_000) }),
+    "lostMute" to sound(SpeakerPhase.RECONNECTING, { copy(muted = true, endsAt = System.nanoTime() + 60_000_000_000) }),
+    "timeout" to ended("unreachable"),
+    "stopped, declined" to ended("declined"),
+    "stopped, no answer" to ended("timeout"),
+    "stopped, unknown phone" to ended("auth_failed"),
+    "stopped, other app" to ended("focus"),
+    "call" to sound(SpeakerPhase.PAUSED, { copy(interruption = Interruption.CALL) }),
+    "other app" to sound(SpeakerPhase.PAUSED, { copy(interruption = Interruption.OTHER_APP) }),
+    "gone" to sound(SpeakerPhase.PAUSED, { copy(interruption = Interruption.NO_OUTPUT) }) { output = Output(65, true) },
+    "gone, muted" to sound(SpeakerPhase.PAUSED, { copy(muted = true, interruption = Interruption.NO_OUTPUT) }) { output = Output(65, true) },
+    "missing" to sound(SpeakerPhase.NO_SOURCE, { copy(sourceMissing = true) }),
+    "new source" to sound(SpeakerPhase.NO_SOURCE),
+    "volume" to sound(SpeakerPhase.PLAYING) { it.sheet = Sheet.Volume },
+    "route" to sound(SpeakerPhase.PAUSED, { copy(interruption = Interruption.NO_OUTPUT) }) { output = Output(65, true); it.sheet = Sheet.Output },
+    "what to check" to sound(SpeakerPhase.IDLE, { copy(ended = SpeakerEnd("unreachable")) }) { it.sheet = Sheet.Warning },
+    "connection" to sound(SpeakerPhase.IDLE) { it.sheet = Sheet.Connection },
+    "connection, live" to sound(SpeakerPhase.PLAYING) { it.sheet = Sheet.Connection },
+    "forget" to sound(SpeakerPhase.IDLE) { it.sheet = Sheet.Forget },
+    "warning, lock screen" to sound(SpeakerPhase.PLAYING) { warning = notificationsOff },
+)
+
 /** Part of the design, but the app cannot know these things yet. See BACKEND_REQUIREMENTS.md. */
 private val onlyPreview: Map<String, SampleBackend.(Navigator) -> Unit> = linkedMapOf(
     "stopping" to {
@@ -139,11 +189,15 @@ fun main(args: Array<String>) {
     val shapes = mapOf(
         "dark" to Look(), "light" to Look(dark = false),
         "320x700 text 160" to Look(width = 320, height = 700, text = 1.6f), "landscape" to Look(width = 800, height = 360),
+        "320x700" to Look(width = 320, height = 700), "360x640" to Look(width = 360, height = 640), "412x915" to Look(width = 412, height = 915),
+        "360x800 text 200" to Look(text = 2f),
     ).filterKeys { args.size == 1 || it in args }
     for ((shape, look) in shapes) {
         val folder = File(args[0], shape).apply { deleteRecursively(); mkdirs() }
         for ((name, prepare) in screens) picture(File(folder, "$name.png"), look, prepare)
         for ((name, prepare) in onlyPreview) picture(File(folder, "preview only, $name.png"), look, prepare)
+        val sound = File(folder, "speaker").apply { mkdirs() }
+        for ((name, prepare) in speaker) picture(File(sound, "$name.png"), look, prepare)
         println("Saved ${folder.list()!!.size} pictures in $folder")
     }
 }

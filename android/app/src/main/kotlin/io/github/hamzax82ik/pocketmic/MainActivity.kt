@@ -73,6 +73,17 @@ class MainActivity : ComponentActivity() {
     /** True after Home or a change to another app, but not when the phone is locked. */
     private var userLeft = false
 
+    override fun onStart() {
+        super.onStart()
+        screens.backend?.shown(true)
+    }
+
+    override fun onStop() {
+        // Turning the phone also stops and starts the window. The laptop does not have to notice that.
+        if (!isChangingConfigurations) screens.backend?.shown(false)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         userLeft = false

@@ -22,7 +22,7 @@ dependencies {
 
 // One program per shape, so that they can run at the same time: gradlew :ui-preview:pictures --parallel
 val pictures by tasks.registering
-for (shape in listOf("dark", "light", "320x700 text 160", "landscape")) {
+for (shape in listOf("dark", "light", "320x700 text 160", "landscape", "320x700", "360x640", "412x915", "360x800 text 200")) {
     val draw = tasks.register<JavaExec>("draw" + shape.filter { it.isLetterOrDigit() }.replaceFirstChar(Char::uppercase)) {
         classpath = sourceSets["main"].runtimeClasspath
         mainClass = "PreviewKt"

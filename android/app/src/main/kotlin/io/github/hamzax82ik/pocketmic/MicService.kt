@@ -2,28 +2,17 @@ package io.github.hamzax82ik.pocketmic
 
 import android.Manifest
 import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.Uri
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
-import android.util.TypedValue
-import android.view.View
-import android.widget.RemoteViews
 import io.github.hamzax82ik.pocketmic.core.AuthInfo
 import io.github.hamzax82ik.pocketmic.core.Connector
 import io.github.hamzax82ik.pocketmic.core.Loudness
@@ -32,7 +21,6 @@ import io.github.hamzax82ik.pocketmic.core.SessionConfig
 import io.github.hamzax82ik.pocketmic.core.SessionState
 import io.github.hamzax82ik.pocketmic.core.SessionStats
 import io.github.hamzax82ik.pocketmic.core.WifiConnector
-import io.github.hamzax82ik.pocketmic.ui.SessionCard
 import io.github.hamzax82ik.pocketmic.ui.sessionCard
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -81,22 +69,21 @@ class MicService : Service() {
     /** Only for the text of the notification. */
     private var laptopName = ""
     private var lastStartId = 0
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var locks: SessionLocks? = null
+    private val card = SessionNotification(this, CHANNEL, "Microphone in use", R.drawable.ic_mic, R.drawable.ic_mic_off)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         val id = intent?.data?.schemeSpecificPart
-        if (intent?.action == ACTION_START) {
+        if (intent?.action == SessionCommand.START) {
             if (current == null) begin(Run(id.orEmpty()))
         } else if (id != null && id == current?.id) when (intent.action) {
-            ACTION_MUTE -> setMuted(true)
+            SessionCommand.MUTE -> setMuted(true)
             // Whoever holds the locked phone may mute and stop, but must not switch the microphone on.
-            ACTION_UNMUTE -> if (!getSystemService(KeyguardManager::class.java).isDeviceLocked) setMuted(false)
-            ACTION_STOP -> finish(SessionState.Stopped(null))
+            SessionCommand.UNMUTE -> if (!getSystemService(KeyguardManager::class.java).isDeviceLocked) setMuted(false)
+            SessionCommand.STOP -> finish(SessionState.Stopped(null))
         }
         // Everything else was meant for an earlier session. It must not touch this one.
         if (current == null) stopSelf(startId)
@@ -129,7 +116,7 @@ class MicService : Service() {
 
         current = run
         val store = PairingStore(this)
-        acquireLocks(store.transport == Transport.BLUETOOTH)
+        locks = SessionLocks(this, wifi = store.transport == Transport.WIFI) { active?.retryNow() }
         // Reading the stored key and opening the microphone can take a while.
         thread(name = "pocketmic-open", isDaemon = true) {
             val prepared = prepare(run, store)
@@ -236,7 +223,8 @@ class MicService : Service() {
         lastEnded = run
         run?.capture?.let { release(run, it) }
         run?.session?.stop()
-        releaseLocks()
+        locks?.release()
+        locks = null
         mutableLevel.value = -100f
         mutableSilenced.value = false
         mutableMuted.value = false                         // every Start begins unmuted
@@ -272,134 +260,16 @@ class MicService : Service() {
         super.onDestroy()
     }
 
-    @Suppress("DEPRECATION") // The high-performance mode is the one that works while the screen is off.
-    private fun acquireLocks(bluetooth: Boolean) {
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Duovaaz:session").apply {
-                // Released in finish(). The limit is only a safety net for a forgotten session.
-                acquire(12 * 60 * 60 * 1000L)
-            }
-        if (bluetooth) return
-        wifiLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Duovaaz:wifi").apply { acquire() }
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { active?.retryNow() }
-        }
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
-        networkCallback = callback
-    }
-
-    private fun releaseLocks() {
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wifiLock?.takeIf { it.isHeld }?.release()
-        networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
-        wakeLock = null
-        wifiLock = null
-        networkCallback = null
-    }
-
     private fun updateNotification() {
         val run = current ?: return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(run))
     }
 
-    /**
-     * While it is closed, Android draws the notification itself, from the title and the text. Opened,
-     * it shows our own card with the two buttons. The same two buttons are also added as actions:
-     * a watch, for example, cannot draw the card and shows the actions instead.
-     */
-    private fun notification(run: Run): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Microphone in use", NotificationManager.IMPORTANCE_LOW),
-        )
-        fun command(name: String) = PendingIntent.getService(
-            this, name.hashCode(), command(this, name, run.id), PendingIntent.FLAG_IMMUTABLE,
-        )
-        fun action(icon: Int, label: String, intent: PendingIntent, unlockFirst: Boolean = false) =
-            Notification.Action.Builder(Icon.createWithResource(this, icon), label, intent)
-                .apply { if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(unlockFirst) }.build()
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        val muted = mutableMuted.value
-        val icon = if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic
-        val muteLabel = if (muted) "Unmute" else "Mute"
-        val stop = command(ACTION_STOP)
-        // On a locked phone, Android asks for the PIN before it opens a window, but not before a command.
-        val muteButton = if (!muted) command(ACTION_MUTE)
-            else PendingIntent.getActivity(this, 1, UnmuteActivity.intent(this, run.id), PendingIntent.FLAG_IMMUTABLE)
-
-        fun builder(card: SessionCard) = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(icon)
-            .setContentTitle(card.title)
-            .setContentText(card.text)
-            .setColor(getColor(R.color.card))
-            .setColorized(true)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .addAction(action(icon, muteLabel, command(if (muted) ACTION_UNMUTE else ACTION_MUTE), unlockFirst = muted))
-            .addAction(action(R.drawable.ic_stop, getString(R.string.stop), stop))
-            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-
-        fun card(hideLaptop: Boolean) = sessionCard(mutableState.value, muted, mutableSilenced.value, laptopName, hideLaptop)
-
-        // Android picks one of the two. If the user hides details on the lock screen, it shows the
-        // second one there. That one has the buttons but does not name the laptop.
-        val withoutDetails = card(hideLaptop = true).let {
-            builder(it).setCustomContentView(privateCard(it, muteLabel, muteButton, stop)).setVisibility(Notification.VISIBILITY_PUBLIC).build()
-        }
-        // Android colours only cards of a running service, and marks only the main one by itself.
-        withoutDetails.flags = withoutDetails.flags or Notification.FLAG_FOREGROUND_SERVICE
-        return card(hideLaptop = false).let {
-            builder(it).setCustomBigContentView(openedCard(it, icon, muteLabel, muteButton, stop))
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(withoutDetails).build()
-        }
+    private fun notification(run: Run) = card.build(run.id, mutableMuted.value) { hideLaptop ->
+        sessionCard(mutableState.value, mutableMuted.value, mutableSilenced.value, laptopName, hideLaptop)
     }
 
-    private fun cardViews(layout: Int, card: SessionCard, muteLabel: String, mute: PendingIntent, stop: PendingIntent) =
-        RemoteViews(packageName, layout).apply {
-            setTextViewText(R.id.card_title, card.title)
-            setTextViewText(R.id.card_mute, muteLabel)
-            setOnClickPendingIntent(R.id.card_mute, mute)
-            setOnClickPendingIntent(R.id.card_stop, stop)
-            // Android 12 and newer add the edges, the icon and the name of the app.
-            if (Build.VERSION.SDK_INT >= 31) setViewPadding(R.id.card, 0, 0, 0, 0)
-        }
-
-    /** One line without details. Its text only grows a little, or the buttons would not fit. */
-    private fun privateCard(card: SessionCard, muteLabel: String, mute: PendingIntent, stop: PendingIntent) =
-        cardViews(R.layout.notification_card_private, card, muteLabel, mute, stop).apply {
-            val scale = resources.configuration.fontScale
-            if (scale > 1.1f) for ((view, size) in listOf(R.id.card_title to 14, R.id.card_mute to 15, R.id.card_stop to 15)) {
-                setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_SP, size * 1.1f / scale)
-            }
-        }
-
-    private fun openedCard(card: SessionCard, icon: Int, muteLabel: String, mute: PendingIntent, stop: PendingIntent) =
-        cardViews(R.layout.notification_card, card, muteLabel, mute, stop).apply {
-            setTextViewText(R.id.card_text, card.text)
-            setViewVisibility(R.id.card_text, if (card.text.isEmpty()) View.GONE else View.VISIBLE)
-            if (Build.VERSION.SDK_INT >= 31) {
-                setViewVisibility(R.id.card_header, View.GONE)
-            } else {
-                setImageViewResource(R.id.card_icon, icon)
-                setInt(R.id.card_icon, "setColorFilter", getColor(R.color.card_secondary))
-            }
-            // Both buttons must fit next to each other, also with very large text.
-            val scale = resources.configuration.fontScale
-            if (scale > 1f) for (button in listOf(R.id.card_mute, R.id.card_stop)) {
-                setTextViewTextSize(button, TypedValue.COMPLEX_UNIT_SP, 17 * minOf(1f, 1.3f / scale))
-                val edge = (14 * resources.displayMetrics.density).toInt()
-                setViewPadding(button, edge, 0, edge, 0)
-            }
-        }
-
     companion object {
-        private const val ACTION_START = "start"
-        // Two commands instead of "toggle": tapping Mute twice in a hurry must not unmute.
-        private const val ACTION_MUTE = "mute"
-        private const val ACTION_UNMUTE = "unmute"
-        private const val ACTION_STOP = "stop"
         internal const val CHANNEL = "microphone"
         private const val NOTIFICATION_ID = 1
         private const val NOT_RELEASED =
@@ -457,12 +327,12 @@ class MicService : Service() {
 
         /** Call only while the app is visible and the microphone permission is granted. */
         fun start(context: Context) {
-            if (mutableState.value !is SessionState.Stopped) return
+            if (mutableState.value !is SessionState.Stopped || Speaker.session != null) return     // one direction at a time
             val id = UUID.randomUUID().toString()
             session = id
             mutableState.value = SessionState.Connecting
             try {
-                context.startForegroundService(command(context, ACTION_START, id))
+                context.startForegroundService(command(context, SessionCommand.START, id))
             } catch (_: IllegalStateException) {
                 session = null
                 mutableState.value = SessionState.Stopped("Android did not allow the microphone to start. Open the app and try again.")
@@ -470,29 +340,25 @@ class MicService : Service() {
         }
 
         /** False if the user has turned notifications off. Then the lock screen shows no Mute and Stop. */
-        fun canShowControls(context: Context): Boolean {
+        fun canShowControls(context: Context, channel: String = CHANNEL): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java)
             return manager.areNotificationsEnabled() &&
-                manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+                manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
         }
 
         /** Without [session], the command is for the session that is running now. */
         fun setMuted(context: Context, muted: Boolean, session: String? = this.session) =
-            send(context, if (muted) ACTION_MUTE else ACTION_UNMUTE, session)
+            send(context, if (muted) SessionCommand.MUTE else SessionCommand.UNMUTE, session)
 
-        fun stop(context: Context, session: String? = this.session) = send(context, ACTION_STOP, session)
+        fun stop(context: Context, session: String? = this.session) = send(context, SessionCommand.STOP, session)
 
         private fun send(context: Context, action: String, session: String?) {
             if (session != null) context.startService(command(context, action, session))
         }
 
-        /**
-         * The session is part of the address, not an extra. Android treats two buttons that differ only
-         * in their extras as the same one.
-         */
         private fun command(context: Context, action: String, session: String) =
-            Intent(context, MicService::class.java).setAction(action).setData(sessionUri(session))
+            SessionCommand.intent(context, MicService::class.java, action, session)
 
-        internal fun sessionUri(session: String): Uri = Uri.fromParts("duovaaz-session", session, null)
+        internal fun sessionUri(session: String): Uri = SessionCommand.uri(session)
     }
 }

@@ -33,6 +33,7 @@ import io.github.hamzax82ik.pocketmic.core.SessionState
 import io.github.hamzax82ik.pocketmic.ui.LockPage
 import io.github.hamzax82ik.pocketmic.ui.PocketMicTheme
 import io.github.hamzax82ik.pocketmic.ui.sessionCard
+import io.github.hamzax82ik.pocketmic.ui.speakerCard
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.first
@@ -79,13 +80,27 @@ class LockActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         // Also works while the screen is off.
+        val speaker = Speaker.session != null
         lifecycleScope.launch {
-            MicService.state.first { it is SessionState.Stopped }
+            if (speaker) Speaker.status.first { !it.isOurs } else MicService.state.first { it is SessionState.Stopped }
             finish()
         }
 
         val laptop = PairingStore(this).load()?.name.orEmpty()
-        setContent {
+        if (speaker) setContent {
+            val status by Speaker.status.collectAsState()
+            PocketMicTheme(dark = true, reducedMotion = !ValueAnimator.areAnimatorsEnabled()) {
+                LockPage(
+                    speakerCard(status), clock(), date(),
+                    painterResource(if (status.muted) R.drawable.ic_stat_speaker_muted else R.drawable.ic_stat_speaker),
+                    WindowInsets.safeDrawing,
+                    onMute = { Speaker.setMuted(this, true) },
+                    onUnmute = { unmute(Speaker.session) { Speaker.setMuted(this, false, it) } },
+                    onStop = { Speaker.stop() },
+                    onUnlock = { unlock() },
+                )
+            }
+        } else setContent {
             val state by MicService.state.collectAsState()
             val muted by MicService.muted.collectAsState()
             val silenced by MicService.silenced.collectAsState()
@@ -95,7 +110,7 @@ class LockActivity : ComponentActivity() {
                     painterResource(if (muted) R.drawable.ic_stat_pocketmic_muted else R.drawable.ic_stat_pocketmic),
                     WindowInsets.safeDrawing,
                     onMute = { MicService.setMuted(this, true) },
-                    onUnmute = ::unmute,
+                    onUnmute = { unmute(MicService.session) { MicService.setMuted(this, false, it) } },
                     onStop = { MicService.stop(this) },
                     onUnlock = { unlock() },
                 )
@@ -128,17 +143,22 @@ class LockActivity : ComponentActivity() {
         }
     })
 
-    /** Only the owner may switch the microphone on. A phone without a PIN has nothing to ask for. */
-    private fun unmute() {
-        val session = MicService.session ?: return         // now, and not after the PIN
+    /**
+     * Only the owner may switch the microphone on or make the laptop audible. A phone without a PIN
+     * has nothing to ask for.
+     * @param session the one that runs now, and not the one that runs after the PIN.
+     */
+    private fun unmute(session: String?, now: (String) -> Unit) {
+        if (session == null) return
         if (keyguard.isDeviceLocked) unlock { applicationContext.startActivity(UnmuteActivity.intent(this, session)) }
-        else MicService.setMuted(this, false, session)
+        else now(session)
     }
 
     /** What the user has chosen for the contents of notifications on the lock screen also counts here. */
     private fun mayShowDetails(): Boolean {
         if (!keyguard.isDeviceSecure) return true
-        val forPocketMic = getSystemService(NotificationManager::class.java).getNotificationChannel(MicService.CHANNEL)?.lockscreenVisibility
+        val forPocketMic = getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(if (Speaker.session != null) SpeakerService.CHANNEL else MicService.CHANNEL)?.lockscreenVisibility
         if (forPocketMic == Notification.VISIBILITY_PRIVATE || forPocketMic == Notification.VISIBILITY_SECRET) return false
         return try {
             // Android has no public name for these two settings. If one cannot be read, nothing is shown.
@@ -159,7 +179,7 @@ class LockActivity : ComponentActivity() {
          * was just locked while Duovaaz was open and a session is running.
          */
         fun showIfLocking(from: Activity) {
-            if (MicService.state.value is SessionState.Stopped) return
+            if (MicService.state.value is SessionState.Stopped && Speaker.session == null) return
             if (from.getSystemService(PowerManager::class.java).isInteractive) return    // the user went to another app
             from.startActivity(Intent(from, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         }

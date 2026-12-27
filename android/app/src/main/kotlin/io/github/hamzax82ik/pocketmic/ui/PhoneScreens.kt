@@ -21,6 +21,25 @@ import kotlinx.coroutines.delay
 
 /** Everything the screens need to know and can ask for. */
 interface PhoneBackend {
+    /** Speaker mode: the laptop's sound on this phone. Otherwise the phone is the microphone. */
+    val speaker: Boolean
+
+    /** Chooses a direction. Never starts anything, and does nothing during a session. */
+    fun chooseMode(speaker: Boolean)
+
+    /** Right after the first pairing, nobody has chosen yet. */
+    val modeUnknown: Boolean
+
+    // Speaker mode
+    val output: Output
+    fun setVolume(percent: Int)
+    fun playThrough(headphones: Boolean)
+
+    /** The answers to an invitation from the laptop. */
+    fun play()
+    fun decline()
+    fun speakerReadings(): SpeakerReadings?
+
     // The microphone
     /** Name of the paired laptop, or null if there is none. */
     val laptop: String?
@@ -90,7 +109,7 @@ interface PhoneBackend {
 
 enum class Page { Main, PairAgain, Scan, CameraOff, Mismatch, NearbyOff, ChooseLaptop }
 
-enum class Sheet { Sensitivity, Connection, Address, Warning, Battery, WhyCamera, Forget }
+enum class Sheet { Volume, Output, Sensitivity, Connection, Address, Warning, Battery, WhyCamera, Forget }
 
 /** Remembers where the user is. The app keeps it when the phone is turned. */
 @Stable
@@ -154,7 +173,11 @@ fun PhoneScreens(app: PhoneBackend, nav: Navigator, insets: WindowInsets) {
     }
     WithOverlay(overlay(app, nav), nav.notice, insets) {
         if (app.typing) TypingPages(app, nav, insets) else when (nav.page) {
-            Page.Main -> if (app.laptop == null) First(app, nav, insets) else Home(app, nav, insets)
+            Page.Main -> when {
+                app.laptop == null -> First(app, nav, insets)
+                app.modeUnknown -> ModeChooser(app.laptop.orEmpty(), app::chooseMode, insets) { app.Logo() }
+                else -> Home(app, nav, insets)
+            }
             Page.PairAgain -> First(app, nav, insets)
             Page.Scan -> ScanScreen(app.busy, app.scanProblem, !app.pairOverBluetooth, app::scanAgain, nav::type, nav::back, insets) { app.Camera() }
             Page.CameraOff -> CameraOffScreen(!app.pairOverBluetooth, nav::type, app::openAppSettings, nav::back, insets)
@@ -170,7 +193,7 @@ fun PhoneScreens(app: PhoneBackend, nav: Navigator, insets: WindowInsets) {
 
 /** The clock and the symbols at the top of the phone lie on the status colour. Must they be light? */
 fun lightStatusIcons(app: PhoneBackend, nav: Navigator, dark: Boolean): Boolean {
-    val home = nav.page == Page.Main && !app.typing && app.laptop != null
+    val home = nav.page == Page.Main && !app.typing && app.laptop != null && !app.modeUnknown
     return if (home) (if (dark) DarkMicColors else LightMicColors).field(app.facts.tone).content.luminance() > 0.5f else dark
 }
 
@@ -181,7 +204,9 @@ private fun Home(app: PhoneBackend, nav: Navigator, insets: WindowInsets) {
     val actions = HomeActions(
         start = { app.start { nav.page = Page.NearbyOff } }, mute = app::mute, unmute = app::unmute, stop = app::stop,
         openSensitivity = { nav.sheet = Sheet.Sensitivity }, openConnection = { nav.sheet = Sheet.Connection },
-        openWarning = { nav.sheet = Sheet.Warning }, pairAgain = { nav.page = Page.PairAgain },
+        openWarning = { nav.sheet = if (app.facts.warning?.kind == WarningKind.ChooseOutput) Sheet.Output else Sheet.Warning },
+        pairAgain = { nav.page = Page.PairAgain }, play = app::play, decline = app::decline,
+        openOutput = { nav.sheet = Sheet.Volume }, chooseMode = app::chooseMode,
     )
     HomeScreen(app.facts, app::level, actions, insets)
 }
@@ -217,7 +242,24 @@ private fun overlay(app: PhoneBackend, nav: Navigator): Overlay? {
         Sheet.Sensitivity -> Overlay.Panel("Sensitivity", close) {
             SensitivityPanel(app.gainDb, { app.gainDb = it }, app.inSession, app.facts.metering, app::level, app.reduceNoise) { app.reduceNoise = it }
         }
-        Sheet.Connection -> Overlay.Panel("Connection", close) {
+        Sheet.Volume -> Overlay.Panel("Volume and output", close) {
+            VolumePanel(app.output, app.facts.warning === chooseOutput, app::setVolume) { choose(it, app, nav) }
+        }
+        Sheet.Output -> Overlay.Panel("Play through", close) {
+            OutputChoice(app.output, app.facts.warning === chooseOutput) { choose(it, app, nav) }
+        }
+        Sheet.Connection -> if (app.speaker) Overlay.Panel("Connection", close) {
+            val readings by produceState(app.speakerReadings(), app.inSession) {
+                while (true) {
+                    value = app.speakerReadings()
+                    delay(1000)
+                }
+            }
+            SpeakerConnectionPanel(
+                laptop, app.inSession, "${app.address}, port ${app.addressPort}", readings,
+                { nav.sheet = Sheet.Address }, { nav.sheet = Sheet.Battery }, { nav.sheet = Sheet.Forget },
+            )
+        } else Overlay.Panel("Connection", close) {
             // The numbers change all the time, so they are read once per second.
             val readings by produceState(app.readings(), app.inSession) {
                 while (true) {
@@ -250,7 +292,9 @@ private fun overlay(app: PhoneBackend, nav: Navigator): Overlay? {
             "Not now", "Continue", close, onYes = nav::askForCamera,
         )
         Sheet.Forget -> Overlay.Question(
-            "Forget $laptop?", "You\u2019ll need to pair again before this phone can be its microphone.",
+            "Forget $laptop?",
+            if (app.speaker) "You\u2019ll need to pair again before this phone can play its sound."
+            else "You\u2019ll need to pair again before this phone can be its microphone.",
             "Keep", "Forget", close, destructive = true,
         ) {
             app.forget()
@@ -260,8 +304,15 @@ private fun overlay(app: PhoneBackend, nav: Navigator): Overlay? {
     }
 }
 
+/** The user's own answer. After the headphones were gone, this is the only way on. */
+private fun choose(headphones: Boolean, app: PhoneBackend, nav: Navigator) {
+    app.playThrough(headphones)
+    nav.sheet = null
+}
+
 private fun act(kind: WarningKind, app: PhoneBackend, nav: Navigator) = when (kind) {
-    WarningKind.WhatToCheck -> nav.sheet = Sheet.Connection
+    WarningKind.WhatToCheck, WarningKind.SpeakerCheck -> nav.sheet = Sheet.Connection
+    WarningKind.ChooseOutput -> nav.sheet = Sheet.Output
     WarningKind.MicrophoneOff -> app.openAppSettings()
     WarningKind.NoLaptop -> chooseLaptop(app, nav)
     WarningKind.NotificationsOff -> app.openNotificationSettings()

@@ -17,17 +17,17 @@ enum class Tone { Idle, Live, Muted, Attention }
 @Immutable
 data class Station(val icon: ImageVector, val look: NodeLook, val name: String, val state: String, val soundArrives: Boolean = false)
 
-enum class WarningKind { WhatToCheck, MicrophoneOff, NoLaptop, NotificationsOff }
+enum class WarningKind { WhatToCheck, MicrophoneOff, NoLaptop, NotificationsOff, SpeakerCheck, ChooseOutput }
 
 /** Shown as a small chip. Its panel holds [text] and one button. */
 @Immutable
 data class Warning(
-    val kind: WarningKind, val icon: ImageVector, val title: String, val text: String, val action: String,
+    val kind: WarningKind, val icon: ImageVector?, val title: String, val text: String, val action: String,
     /** What a screen reader says for the chip. */
     val spoken: String = title,
 )
 
-enum class Buttons { Start, TryAgain, PairAgain, Mute, Unmute, Busy }
+enum class Buttons { Start, TryAgain, PairAgain, Mute, Unmute, Busy, Play }
 
 @Immutable
 data class HomeFacts(
@@ -47,6 +47,14 @@ data class HomeFacts(
     val canStart: Boolean = true,
     /** A short line below the sentence. */
     val note: String? = null,
+    /** Speaker mode: the sound comes from the laptop. See SpeakerStates.kt. */
+    val speaker: Boolean = false,
+    /** Nothing runs, so the switch between the two modes is shown. */
+    val canSwitch: Boolean = false,
+    val output: String = "",
+    val outputIcon: ImageVector = MicIcons.Speaker,
+    /** When the phone gives up, in the time of System.nanoTime. */
+    val until: Long? = null,
 )
 
 /**
@@ -110,12 +118,12 @@ private fun stopped(
     val off = if (released) " The mic is off." else ""
     val path = stations(laptop, bluetooth, false, phone, NodeLook.Off to "Not in use", NodeLook.Off to "Remembered", 0)
     fun ended(sentence: String, buttons: Buttons = Buttons.TryAgain, tone: Tone = Tone.Idle, chip: Warning? = warning) =
-        HomeFacts(tone, "Stopped", sentence, path, buttons, bluetooth, gainDb, warning = chip, canStart = canStart)
+        HomeFacts(tone, "Stopped", sentence, path, buttons, bluetooth, gainDb, warning = chip, canStart = canStart, canSwitch = released && !notReleased)
 
     return when {
         error == null -> HomeFacts(
             Tone.Idle, "Ready", (if (released) "Mic off. " else "") + "Tap Start to send your voice to $laptop.",
-            path, Buttons.Start, bluetooth, gainDb, warning = warning, canStart = canStart,
+            path, Buttons.Start, bluetooth, gainDb, warning = warning, canStart = canStart, canSwitch = released,
         )
         notReleased -> ended(error, tone = Tone.Attention)
         state.code == "gave_up" -> ended("$laptop was out of reach for 60 seconds.$off", chip = whatToCheck(bluetooth))

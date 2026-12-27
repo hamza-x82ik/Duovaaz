@@ -16,13 +16,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
+import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.ui.BluetoothChoice
 import io.github.hamzax82ik.pocketmic.ui.HomeFacts
 import io.github.hamzax82ik.pocketmic.ui.LinkReadings
+import io.github.hamzax82ik.pocketmic.ui.Output
 import io.github.hamzax82ik.pocketmic.ui.PhoneBackend
 import io.github.hamzax82ik.pocketmic.ui.ScanProblem
+import io.github.hamzax82ik.pocketmic.ui.SpeakerReadings
 import io.github.hamzax82ik.pocketmic.ui.Warning
 import io.github.hamzax82ik.pocketmic.ui.homeFacts
+import io.github.hamzax82ik.pocketmic.ui.speakerFacts
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.sin
@@ -52,10 +57,34 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     /** Shows something the real app cannot know yet. */
     var instead by mutableStateOf<HomeFacts?>(null)
 
+    // Speaker mode
+    override var speaker by mutableStateOf(false)
+    override var modeUnknown by mutableStateOf(false)
+    override fun chooseMode(speaker: Boolean) {
+        if (inSession) return
+        this.speaker = speaker
+        modeUnknown = false
+        playback = SpeakerStatus()
+    }
+    var playback by mutableStateOf(SpeakerStatus())
+    override var output by mutableStateOf(Output(65))
+    override fun setVolume(percent: Int) { output = output.copy(volume = percent) }
+    override fun playThrough(headphones: Boolean) {
+        output = output.copy(headphones = headphones)
+        if (playback.phase == SpeakerPhase.PAUSED) playback = playback.copy(phase = SpeakerPhase.PLAYING, interruption = null)
+    }
+    override fun play() = agreed()
+    override fun decline() { playback = SpeakerStatus() }
+    override fun speakerReadings() = if (playback.phase == SpeakerPhase.PLAYING) SpeakerReadings(6, 85, 0) else null
+    fun agreed() {
+        playback = playback.copy(phase = SpeakerPhase.CONNECTING, linked = true)
+        after(1150) { playback = playback.copy(phase = SpeakerPhase.PLAYING) }
+    }
+
     override val facts get() = instead
-        ?: homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart)
-    override val inSession get() = state !is SessionState.Stopped
-    override fun level() = sampleLevel() + gainDb
+        ?: if (speaker) speakerFacts(playback, laptop.orEmpty(), output, warning) else homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart)
+    override val inSession get() = state !is SessionState.Stopped || playback.isActive
+    override fun level() = if (speaker) sampleLevel() else sampleLevel() + gainDb
 
     private var running: Job? = null
     fun after(ms: Long, what: () -> Unit) {
@@ -64,6 +93,10 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     }
 
     override fun start(nearbyDenied: () -> Unit) {
+        if (speaker) {
+            playback = SpeakerStatus(SpeakerPhase.REQUESTED, "sample", linked = true)
+            return
+        }
         muted = false
         silenced = false
         released = true
@@ -74,9 +107,9 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
         }
     }
     fun connected() { state = if (muted) SessionState.Muted("HP ZBook") else SessionState.Live("HP ZBook") }
-    override fun mute() { muted = true; if (state is SessionState.Live) connected() }
-    override fun unmute() { muted = false; if (state is SessionState.Muted) connected() }
-    override fun stop() = end(SessionState.Stopped(null))
+    override fun mute() { if (speaker) { playback = playback.copy(muted = true); return }; muted = true; if (state is SessionState.Live) connected() }
+    override fun unmute() { if (speaker) { playback = playback.copy(muted = false); return }; muted = false; if (state is SessionState.Muted) connected() }
+    override fun stop() { if (speaker) playback = SpeakerStatus() else end(SessionState.Stopped(null)) }
     fun end(how: SessionState.Stopped) {
         state = how
         muted = false
@@ -153,7 +186,8 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
 }
 
 private val logo by lazy {
-    val file = File("../windows/PocketMic.App/Icons").listFiles()!!.first { it.name == "Duovaaz.ico" }
+    // The tests run one folder deeper than the programs.
+    val file = listOf("../windows", "../../windows").map { File(it, "PocketMic.App/Icons/Duovaaz.ico") }.first { it.exists() }
     org.jetbrains.skia.Image.makeFromEncoded(file.readBytes()).toComposeImageBitmap()
 }
 

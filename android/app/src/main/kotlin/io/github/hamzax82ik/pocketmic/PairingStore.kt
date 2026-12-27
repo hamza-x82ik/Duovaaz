@@ -42,6 +42,21 @@ class PairingStore(context: Context) {
         get() = if (prefs.getString("transport", null) == "BLUETOOTH") Transport.BLUETOOTH else Transport.WIFI
         set(value) = prefs.edit { putString("transport", value.name) }
 
+    /** The last chosen direction, or null as long as nobody has chosen one. */
+    var speakerMode: Boolean?
+        get() = if (prefs.contains("speakerMode")) prefs.getBoolean("speakerMode", false) else null
+        set(value) = prefs.edit { if (value == null) remove("speakerMode") else putBoolean("speakerMode", value) }
+
+    /** True from the first pairing until the user has chosen a direction. */
+    var askForMode: Boolean
+        get() = prefs.getBoolean("askForMode", false)
+        set(value) = prefs.edit { putBoolean("askForMode", value) }
+
+    /** Android's question about notifications was shown once in Speaker mode. */
+    var askedForNotifications: Boolean
+        get() = prefs.getBoolean("askedForNotifications", false)
+        set(value) = prefs.edit { putBoolean("askedForNotifications", value) }
+
     var gainDb: Float
         get() = prefs.getFloat("gainDb", 0f)
         set(value) = prefs.edit { putFloat("gainDb", value) }

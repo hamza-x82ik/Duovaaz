@@ -35,15 +35,20 @@ import io.github.hamzax82ik.pocketmic.core.AuthInfo
 import io.github.hamzax82ik.pocketmic.core.Fingerprint
 import io.github.hamzax82ik.pocketmic.core.PairingOffer
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SoundPlayer
+import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.core.TcpConnector
 import io.github.hamzax82ik.pocketmic.ui.BluetoothChoice
 import io.github.hamzax82ik.pocketmic.ui.LinkReadings
+import io.github.hamzax82ik.pocketmic.ui.Output
 import io.github.hamzax82ik.pocketmic.ui.PhoneBackend
 import io.github.hamzax82ik.pocketmic.ui.ScanProblem
+import io.github.hamzax82ik.pocketmic.ui.SpeakerReadings
 import io.github.hamzax82ik.pocketmic.ui.homeFacts
 import io.github.hamzax82ik.pocketmic.ui.microphoneOff
 import io.github.hamzax82ik.pocketmic.ui.noLaptopChosen
 import io.github.hamzax82ik.pocketmic.ui.notificationsOff
+import io.github.hamzax82ik.pocketmic.ui.speakerFacts
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +73,9 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
 
     private var stored by mutableStateOf(store.load())
 
+    private var playback by mutableStateOf(Speaker.status.value)
+    private var phoneOutput by mutableStateOf(OutputState())
+
     /** Changes when the user comes back, for example from the settings of Android. */
     private var returns by mutableIntStateOf(0)
     private var visible by mutableStateOf(false)
@@ -78,6 +86,8 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
         scope.launch { MicService.silenced.collect { silenced = it } }
         scope.launch { MicService.levelDb.collect { if (it > NO_SOUND && state !is SessionState.Stopped) microphoneOn = true } }
         scope.launch { MicService.released.collect { released = it } }
+        scope.launch { Speaker.status.collect { playback = it } }
+        scope.launch { Speaker.output(context).state.collect { phoneOutput = it } }
     }
 
     fun close() = scope.cancel()
@@ -87,7 +97,59 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
         visible = true
         if (!inSession) stored = store.load()
         if (granted(Manifest.permission.RECORD_AUDIO)) { microphoneDenied = false; microphoneBlocked = false }
+        Speaker.output(context).refresh()
+        follow()
     }
+
+    /** The window can be seen, even if a question of Android lies above it. Never true on a locked phone. */
+    fun shown(now: Boolean) {
+        shown = now
+        follow()
+    }
+    private var shown = false
+
+    /** Only an open app in Speaker mode can be reached by the laptop. */
+    private fun follow() = Speaker.use(context, stored, visible = shown && speaker && !modeUnknown)
+
+    // ---------- The two modes ----------
+
+    private var mode by mutableStateOf(store.speakerMode)
+    private var asking by mutableStateOf(store.askForMode)
+    override val speaker get() = mode == true
+    override val modeUnknown get() = mode == null && asking
+
+    override fun chooseMode(speaker: Boolean) {
+        if (inSession || !MicService.released.value) return
+        mode = speaker
+        store.speakerMode = speaker
+        store.askForMode = false
+        asking = false
+        // How the last session ended was about the other mode, or is old news by now.
+        state = SessionState.Stopped(null)
+        playback = SpeakerStatus()
+        follow()
+    }
+
+    override val output get() = Output(phoneOutput.volume, phoneOutput.headphones, phoneOutput.headphonesConnected)
+    override fun setVolume(percent: Int) = Speaker.output(context).setVolume(percent)
+    override fun playThrough(headphones: Boolean) = Speaker.output(context).choose(headphones)
+
+    /** The question that was on the screen when Play was pressed. Another one needs another tap. */
+    override fun play() {
+        val session = playback.session
+        withPermissions(notifications) {
+            store.askedForNotifications = true
+            Speaker.accept(context, session)
+        }
+    }
+
+    override fun decline() = Speaker.decline(playback.session)
+
+    override fun speakerReadings() = Speaker.numbers?.takeIf { playback.isOurs }?.let {
+        SpeakerReadings(it.roundTripMs.roundToInt(), (it.buffer?.depthMs ?: 0) + it.outputMs, it.buffer?.underflows ?: 0)
+    }
+
+    private val notifications = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
 
     fun left() { visible = false }
 
@@ -122,12 +184,17 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     // ---------- The microphone ----------
 
     override val laptop get() = stored?.name
-    override val inSession get() = state !is SessionState.Stopped
-    override fun level() = MicService.levelDb.value
+    override val inSession get() = state !is SessionState.Stopped || playback.isActive
+    override fun level() = if (speaker) SoundPlayer.toDb(Speaker.level()) else MicService.levelDb.value
 
-    override val facts get() = homeFacts(
+    override val facts get() = if (speaker) speakerFacts(playback, stored?.name.orEmpty(), output, speakerWarning()) else homeFacts(
         state, muted, silenced, microphoneOn, released, stored?.name.orEmpty(), bluetooth, gainDb, warning(), canStart = !microphoneBlocked,
     )
+
+    private fun speakerWarning() = returns.let {
+        // Before the first Start, Android has not asked for it.
+        if (store.askedForNotifications && !MicService.canShowControls(context, SpeakerService.CHANNEL)) notificationsOff else null
+    }
 
     private fun warning() = returns.let {                    // read again after every return to the app
         val microphone = granted(Manifest.permission.RECORD_AUDIO)
@@ -141,6 +208,10 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     }
 
     override fun start(nearbyDenied: () -> Unit) {
+        if (speaker) return withPermissions(notifications) {
+            store.askedForNotifications = true
+            Speaker.start(context)
+        }
         val needed = buildList {
             add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -156,9 +227,9 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
         }
     }
 
-    override fun mute() = MicService.setMuted(context, true)
-    override fun unmute() = MicService.setMuted(context, false)
-    override fun stop() = MicService.stop(context)
+    override fun mute() = if (speaker) Speaker.setMuted(context, true) else MicService.setMuted(context, true)
+    override fun unmute() = if (speaker) Speaker.setMuted(context, false) else MicService.setMuted(context, false)
+    override fun stop() = if (speaker) Speaker.stop() else MicService.stop(context)
 
     // ---------- Settings ----------
 
@@ -193,11 +264,13 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     override fun saveAddress(address: String) {
         store.rememberAddress(address, addressPort)
         stored = store.load()
+        follow()
     }
 
     override fun forget() {
         store.forget()
         stored = store.load()
+        follow()
     }
 
     private fun open(action: String, change: Intent.() -> Unit = {}) =
@@ -251,7 +324,9 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
             snapshotFlow { pairing.paired }.drop(1).collect {
                 stored = store.load()
                 transport = store.transport
+                if (mode == null) { store.askForMode = true; asking = true }
                 pairings++
+                follow()
             }
         }
     }

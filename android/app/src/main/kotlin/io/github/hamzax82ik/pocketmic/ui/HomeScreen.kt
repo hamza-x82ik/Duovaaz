@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** Mute and Unmute are two commands. "Toggle" could unmute somebody who taps twice in a hurry. */
 class HomeActions(
@@ -64,6 +69,10 @@ class HomeActions(
     val openConnection: () -> Unit,
     val openWarning: () -> Unit,
     val pairAgain: () -> Unit,
+    val play: () -> Unit,
+    val decline: () -> Unit,
+    val openOutput: () -> Unit,
+    val chooseMode: (speaker: Boolean) -> Unit,
 )
 
 /** The part above scrolls if it has to. The buttons always stay where they are. */
@@ -79,11 +88,12 @@ fun HomeScreen(facts: HomeFacts, levelDb: () -> Float, actions: HomeActions, ins
             Column(
                 Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).height(IntrinsicSize.Min),
             ) {
-                StatusField(facts, levelDb, actions.openWarning, wide, lying, insets, Modifier.weight(1f))
+                StatusField(facts, levelDb, actions, wide, lying, insets, Modifier.weight(1f))
                 Column(Modifier.align(Alignment.CenterHorizontally).windowInsetsPadding(sides).widthIn(max = 560.dp)) {
                     PathStrip(facts.stations, Modifier.padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 12.dp))
                     RowGroup(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)) {
-                        SettingRow(MicIcons.Mic, "Sensitivity", decibels(facts.gainDb), actions.openSensitivity)
+                        if (facts.speaker) SettingRow(facts.outputIcon, "Volume and output", facts.output, actions.openOutput)
+                        else SettingRow(MicIcons.Mic, "Sensitivity", decibels(facts.gainDb), actions.openSensitivity)
                         HorizontalDivider(color = colors.hairline)
                         SettingRow(
                             if (facts.bluetooth) MicIcons.Bluetooth else MicIcons.Wifi, "Connection",
@@ -99,12 +109,16 @@ fun HomeScreen(facts: HomeFacts, levelDb: () -> Float, actions: HomeActions, ins
                 .widthIn(max = 560.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
         ) {
             val wide = Modifier.fillMaxWidth()
+            val startIcon = if (facts.speaker) MicIcons.Play else MicIcons.Mic
             when (facts.buttons) {
-                Buttons.Start -> PillButton("Start", MicIcons.Mic, ButtonLook.Main, actions.start, wide, enabled = facts.canStart)
-                Buttons.TryAgain -> PillButton("Try again", MicIcons.Mic, ButtonLook.Main, actions.start, wide, enabled = facts.canStart)
+                Buttons.Start -> PillButton("Start", startIcon, ButtonLook.Main, actions.start, wide, enabled = facts.canStart)
+                Buttons.TryAgain -> PillButton("Try again", startIcon, ButtonLook.Main, actions.start, wide, enabled = facts.canStart)
                 Buttons.PairAgain -> PillButton("Pair again", null, ButtonLook.Main, actions.pairAgain, wide)
                 Buttons.Busy -> PillButton("Stopping\u2026", MicIcons.Stop, ButtonLook.Quiet, {}, wide, enabled = false)
-                Buttons.Mute, Buttons.Unmute -> MuteAndStop(facts.buttons == Buttons.Unmute, actions, room = maxWidth)
+                Buttons.Mute, Buttons.Unmute -> MuteAndStop(facts.buttons == Buttons.Unmute, facts.speaker, actions, room = maxWidth)
+                Buttons.Play -> TwoButtons("Play", "Decline", 16.dp, maxWidth, { icons, it ->
+                    PillButton("Play", MicIcons.Play.takeIf { icons }, ButtonLook.Main, actions.play, it)
+                }) { _, it -> PillButton("Decline", null, ButtonLook.Outlined, actions.decline, it) }
             }
         }
     }
@@ -116,24 +130,28 @@ fun HomeScreen(facts: HomeFacts, levelDb: () -> Float, actions: HomeActions, ins
  * comes below. The longer word always decides, so Stop never moves when the user mutes.
  */
 @Composable
-private fun MuteAndStop(muted: Boolean, actions: HomeActions, room: Dp) {
-    val gap = 20.dp
-    val stopWidth = 116.dp
-    val first = pillWidth("Unmute", icon = true) + gap + max(pillWidth("Stop", icon = true), stopWidth)
-    val withoutIcons = pillWidth("Unmute", icon = false) + gap + max(pillWidth("Stop", icon = false), stopWidth)
-    val icons = first <= room
+private fun MuteAndStop(muted: Boolean, speaker: Boolean, actions: HomeActions, room: Dp) = TwoButtons(
+    "Unmute", "Stop", if (speaker) 16.dp else 20.dp, room,
+    { icons, it ->
+        val (on, off) = if (speaker) MicIcons.Speaker to MicIcons.SpeakerOff else MicIcons.Mic to MicIcons.MicOff
+        if (muted) PillButton("Unmute", on.takeIf { icons }, ButtonLook.Quiet, actions.unmute, it, spoken = "Muted. Tap to unmute")
+        else PillButton("Mute", off.takeIf { icons }, ButtonLook.Main, actions.mute, it)
+    },
+) { icons, it -> PillButton("Stop", MicIcons.Stop.takeIf { icons }, ButtonLook.Outlined, actions.stop, it) }
 
-    val mute: @Composable (Modifier) -> Unit = {
-        if (muted) PillButton("Unmute", MicIcons.Mic.takeIf { icons }, ButtonLook.Quiet, actions.unmute, it, spoken = "Muted. Tap to unmute")
-        else PillButton("Mute", MicIcons.MicOff.takeIf { icons }, ButtonLook.Main, actions.mute, it)
-    }
-    val stop: @Composable (Modifier) -> Unit = {
-        PillButton("Stop", MicIcons.Stop.takeIf { icons }, ButtonLook.Outlined, actions.stop, it)
-    }
+@Composable
+private fun TwoButtons(
+    longest: String, second: String, gap: Dp, room: Dp,
+    first: @Composable (icons: Boolean, Modifier) -> Unit, last: @Composable (icons: Boolean, Modifier) -> Unit,
+) {
+    val lastWidth = 116.dp
+    val withIcons = pillWidth(longest, icon = true) + gap + max(pillWidth(second, icon = true), lastWidth)
+    val withoutIcons = pillWidth(longest, icon = false) + gap + max(pillWidth(second, icon = false), lastWidth)
+    val icons = withIcons <= room
     if (icons || withoutIcons <= room) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) { mute(Modifier.weight(1f)); stop(Modifier.widthIn(min = stopWidth)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) { first(icons, Modifier.weight(1f)); last(icons, Modifier.widthIn(min = lastWidth)) }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { mute(Modifier.fillMaxWidth()); stop(Modifier.fillMaxWidth()) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { first(icons, Modifier.fillMaxWidth()); last(icons, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -150,7 +168,7 @@ fun MicColors.field(tone: Tone) = when (tone) {
 
 @Composable
 private fun StatusField(
-    facts: HomeFacts, levelDb: () -> Float, openWarning: () -> Unit, screenWidth: Dp, lying: Boolean, insets: WindowInsets, modifier: Modifier,
+    facts: HomeFacts, levelDb: () -> Float, actions: HomeActions, screenWidth: Dp, lying: Boolean, insets: WindowInsets, modifier: Modifier,
 ) {
     val colors = LocalMicColors.current
     val type = LocalMicType.current
@@ -162,7 +180,9 @@ private fun StatusField(
     val dark = facts.tone == Tone.Attention                 // the light meter colours do not show on yellow
 
     val picture: @Composable (Modifier) -> Unit = {
-        MicMeter(
+        if (facts.speaker) Box(it, Alignment.Center) {
+            SpeakerMeter(meter, field, colors.meter, facts.crossedOut, Modifier.heightIn(max = 146.dp).fillMaxHeight().aspectRatio(SPEAKER_SHAPE, true))
+        } else MicMeter(
             meter, field, if (dark) field.content else colors.meter, if (dark) DARK_CLIPPING else colors.nearClipping, crossedOut = facts.crossedOut,
             it.width(if (largeText()) 84.dp else 112.dp),
         )
@@ -184,11 +204,15 @@ private fun StatusField(
         ) {
             val warning = facts.warning
             when {
-                facts.stillMuted -> Tag(MicIcons.MicOff, "Still muted", field)
-                meter.tooLoud -> Tag(MicIcons.Warning, "Too loud. Lower Sensitivity.", field)
-                warning != null -> WarningChip(warning.icon, warning.title, warning.spoken, field, openWarning)
-                else -> meter.hint?.let { Text(it, style = type.supporting, color = field.content, textAlign = TextAlign.Center) }
+                facts.stillMuted -> Tag(if (facts.speaker) MicIcons.SpeakerOff else MicIcons.MicOff, "Still muted", field)
+                meter.tooLoud && !facts.speaker -> Tag(MicIcons.Warning, "Too loud. Lower Sensitivity.", field)
+                warning != null -> Unit                      // below, because it can stand next to "Still muted"
+                !facts.speaker -> meter.hint?.let { Text(it, style = type.supporting, color = field.content, textAlign = TextAlign.Center) }
             }
+            if (warning != null && (facts.speaker || !facts.stillMuted && !meter.tooLoud)) {
+                WarningChip(warning.icon, warning.title, warning.spoken, field, actions.openWarning)
+            }
+            facts.until?.let { TimeLeft(it, field) }
             facts.note?.let { Text(it, style = type.supporting, color = field.content) }
         } }
     }
@@ -200,7 +224,7 @@ private fun StatusField(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-            Text("Duovaaz", style = type.bodyStrong, color = field.content)
+            if (facts.canSwitch) ModeSwitch(facts.speaker, actions.chooseMode) else Text("Duovaaz", style = type.bodyStrong, color = field.content)
         }
         if (lying) {
             Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +232,8 @@ private fun StatusField(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { words() }
             }
         } else {
-            picture(
+            if (facts.speaker) picture(Modifier.padding(bottom = 20.dp).weight(1f).heightIn(min = if (largeText()) 110.dp else 100.dp).fillMaxWidth())
+            else picture(
                 Modifier.padding(top = 4.dp, bottom = 20.dp).weight(1f, fill = false)
                     .heightIn(min = 150.dp, max = 270.dp).fillMaxHeight(),
             )
@@ -226,6 +251,25 @@ private fun Tag(icon: ImageVector, label: String, field: Field) {
         Text(label, style = LocalMicType.current.supportingStrong, color = field.content)
     }
 }
+
+/** Counts down to the moment when the phone gives up. The time comes from the session itself. */
+@Composable
+private fun TimeLeft(until: Long, field: Field) {
+    val seconds by produceState(secondsUntil(until), until) {
+        while (true) {
+            delay(200)
+            value = secondsUntil(until)
+        }
+    }
+    Text(
+        "Stops trying in ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
+        // Read once, not every second.
+        Modifier.clearAndSetSemantics { contentDescription = "Stops trying after a minute" },
+        style = LocalMicType.current.supporting, color = field.content,
+    )
+}
+
+private fun secondsUntil(time: Long) = ((time - System.nanoTime() + 999_999_999) / 1_000_000_000).toInt().coerceAtLeast(0)
 
 /** With a new colour, the word fades in and grows a little. New words on the same colour simply appear. */
 @Composable
