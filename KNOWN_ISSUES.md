@@ -33,6 +33,15 @@
   the user may have left the app. Mute and Stop are then on the notification.
 - If the PC loses its sound output, the phone still says "Live". Only the PC shows the problem.
 - Only one phone can be paired at a time.
+- Speaker mode:
+  - The PC's own speakers stay on. Turn them down in Windows. Whether that also makes the phone quieter depends on
+    the sound driver, so try it with yours.
+  - It sends everything that the chosen output plays, also calls and notifications. Protected sound of some films may be silent.
+  - An invitation from the PC reaches the phone only while Duovaaz is open there in Speaker mode and the phone is unlocked.
+  - Picture and sound of films are not brought together. The delay on real devices is not measured yet, and
+    Bluetooth headphones add their own.
+  - It works over Wi-Fi or a hotspot, not over Bluetooth. Bluetooth headphones on the phone are fine.
+  - After a lost connection the PC records again by itself for up to 60 seconds, because both users had agreed to this session.
 - Android 17 adds a local network permission for apps that target it. Duovaaz
   targets Android 16, so this is a task for later.
 

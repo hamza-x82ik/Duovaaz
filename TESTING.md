@@ -13,6 +13,7 @@
 | Rules that judge the sound of the end-to-end test | `node --test tests/e2e/checks.test.mjs` |
 | Did every expected test run, does a private test folder belong together | `node --test tests/tools/*.test.mjs` |
 | Rules that judge Microsoft's certification report | `./tests/certification/run.ps1` in PowerShell |
+| Speaker mode, both together | `node tests/e2e/speaker.mjs`, the same preparation |
 | Both together, over real TCP and TLS | `node tests/e2e/run.mjs` after building `duovaaz-cli` and `:sender-cli:installDist` |
 
 `tests/expected-tests.txt` says how many tests each class has. GitHub compares it with what really ran,
@@ -57,6 +58,13 @@ machine. Only such a comparison shows whether a change helped, because GitHub's 
 The end-to-end test replaces two things: a tone instead of the microphone and a
 measuring sink instead of the sound card. It proves nothing about real Wi-Fi,
 Bluetooth, VB-CABLE or phone behaviour.
+
+**Speaker mode** has the same test in the other direction. The PC program gets a made-up output that plays
+1,020 Hz on the left and 520 Hz on the right, so nothing of the computer is recorded. A pretend loudspeaker
+behind the phone's real code measures both sides every 50 ms. The test also checks that nothing is recorded before
+the yes, after Stop, or from another source, and it prints times, CPU and memory. These are values of the
+software on one computer, not the delay of a real phone. On the emulator the sound goes through Android's
+real AudioTrack, and the emulator never allows the microphone.
 
 ## Physical checklist
 

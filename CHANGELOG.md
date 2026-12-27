@@ -4,6 +4,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added: Speaker mode
+
+- **The phone can be a wireless speaker for the PC**, over Wi-Fi or a hotspot. Both apps ask how the phone should be
+  used, remember the answer, and change it with a switch while nothing runs. The pairing stays the same.
+- Every session needs a yes on both devices. The PC names the output it will share and warns that calls and
+  notifications are included. Another output needs a new yes.
+- Mute on the phone, Stop on both sides, volume, choice between phone speaker and headphones, notification and
+  lock-screen controls. Lost headphones pause the sound until the user chooses.
+- Protocol version 2 beside version 1. Phones with the older app keep working as microphones.
+- Pairing on the PC no longer needs VB-CABLE first.
+
 ### Renamed
 
 - **PocketMic is now called Duovaaz**, in both apps, the console program, the Store package and

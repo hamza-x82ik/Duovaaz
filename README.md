@@ -3,7 +3,7 @@
 *Duo* + *awaaz* (آواز, Urdu for voice or sound).
 
 Use your Android phone as a wireless microphone for a Windows PC, over your own
-Wi-Fi, a phone hotspot or Bluetooth. No account, no cloud, no internet needed.
+Wi-Fi, a phone hotspot or Bluetooth, or as a wireless speaker over Wi-Fi. No account, no cloud, no internet needed.
 
 > **Status: in development, not ready for daily use.** The code for the features
 > below exists, builds and passes its automated tests, but nothing has been
@@ -37,7 +37,8 @@ around one goal: it should still connect tomorrow.
 | Windows tray app with self-test and diagnostics | Implemented, physical test pending |
 | Noise and echo reduction using the phone's own filters | Implemented, physical test pending |
 | Signed downloads | Planned. A Microsoft Store package and signed phone releases are prepared, nothing is published |
-| Phone as a wireless speaker, sound in both directions | Planned, not started. See the [roadmap](docs/ROADMAP.md) |
+| Phone as a wireless speaker or headphone adapter for the PC, over Wi-Fi | Implemented on a branch, automated tests, physical test pending |
+| Sound in both directions at the same time | Planned, not started. See the [roadmap](docs/ROADMAP.md) |
 | iOS, macOS, Linux, internet streaming | Not planned |
 
 ## How it works
@@ -63,7 +64,11 @@ project and is not included.
 This project was called PocketMic before 23 December 2026. Other apps called PocketMic are
 not related to it. See [docs/RENAMING.md](docs/RENAMING.md).
 
-More detail: [ARCHITECTURE.md](ARCHITECTURE.md) and [protocol/v1.md](protocol/v1.md).
+**Speaker mode** goes the other way. Duovaaz records what one output of the PC plays and sends it to the
+phone. That can include calls, notifications and every other program, so each session needs a yes on both
+devices. It needs no VB-CABLE. The PC's own speakers stay on, so turn them down if you want to hear only the phone.
+
+More detail: [ARCHITECTURE.md](ARCHITECTURE.md), [protocol/v1.md](protocol/v1.md) and [protocol/v2.md](protocol/v2.md).
 
 ## Technology
 
@@ -103,13 +108,13 @@ you accept Google's terms. Tests are described in [TESTING.md](TESTING.md).
 1. Verify Wi-Fi mode on real hardware, including the next-day test.
 2. Verify Bluetooth mode without any network.
 3. Signed builds and a first release. See [docs/STORE.md](docs/STORE.md) and [docs/ANDROID_RELEASES.md](docs/ANDROID_RELEASES.md).
-4. Later: the phone as a wireless speaker, then both directions. See [docs/ROADMAP.md](docs/ROADMAP.md).
+4. Verify Speaker mode on real hardware. Later: both directions at once. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Privacy
 
 This program will not transfer any information to other networked systems unless
 specifically requested by the user or the person installing or operating it.
-Sound goes only from your phone to your paired PC. It is never recorded.
+Sound goes only between your phone and your paired PC. It is never recorded.
 See the [privacy policy](docs/PRIVACY.md), [SECURITY.md](SECURITY.md) and the [risk review](docs/RISKS.md).
 
 ## Problems?
