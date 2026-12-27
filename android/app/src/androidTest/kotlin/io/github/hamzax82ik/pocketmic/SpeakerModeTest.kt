@@ -232,7 +232,7 @@ class SpeakerModeTest : SpeakerOnDevice() {
         try {
             onMain { Speaker.output(context).setVolume(0) }
             waitFor("Volume off")
-            until("the report") { laptop.reports.last().volume == 0f }
+            until("the report") { laptop.reports.last().volume == 0 }
             level()
             Thread.sleep(300)
             assertEquals("the level is measured after the volume", 0f, level())
