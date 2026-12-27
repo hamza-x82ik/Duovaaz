@@ -77,16 +77,14 @@ abstract class SpeakerOnDevice {
     /** "playing" is only reported after Android's hardware clock has moved. */
     protected fun untilPlaying() {
         until("sound") { phase == SpeakerPhase.PLAYING && sharing.state == "playing" }
-        until("a level") { level() > 0.01f }
+        until("the level that this volume lets through") { heardLevel() }
     }
 
     protected val phase get() = Speaker.status.value.phase
 
-    protected fun level(): Float {
-        var level = 0f
-        onMain { level = Speaker.level() }
-        return level
-    }
+    protected fun level() = Speaker.level()
+    protected fun heardLevel() = PretendSharing.isHeard(level(), context)
+    protected fun assertSilent(what: String, ms: Long = 500) = PretendSharing.assertSilent(what, ms)
 
     protected fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)

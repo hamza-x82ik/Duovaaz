@@ -14,9 +14,7 @@ class SpeakerCallTest : SpeakerOnDevice() {
         shell("touch /data/local/tmp/call-now")
         until("the call", 40) { phase == SpeakerPhase.PAUSED }
         assertEquals(Interruption.CALL, Speaker.status.value.interruption)
-        level()
-        Thread.sleep(1000)
-        assertEquals("sound during the call", 0f, level())
+        assertSilent("during the call", 1000)
         assertEquals("call", sharing.state)
         screenshot("call")
         shell("touch /data/local/tmp/hang-up-now")

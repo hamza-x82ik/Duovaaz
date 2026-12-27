@@ -32,20 +32,18 @@ class SpeakerLockTest : LockedPhone() {
     }
 
     private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
-    private fun level(): Float { var level = 0f; onMain { level = Speaker.level() }; return level }
+    private fun heardLevel() = PretendSharing.isHeard(Speaker.level(), context)
 
     private fun play() {
         tap("Start")
         until("the request") { sharing.requests.isNotEmpty() }
         sharing.approved = sharing.requests.last()
-        until("sound") { status.phase == SpeakerPhase.PLAYING && level() > 0.01f }
+        until("sound") { status.phase == SpeakerPhase.PLAYING && heardLevel() }
     }
 
     private fun assertSilent(how: String) {
         assertTrue("unmuted $how", status.muted)
-        level()
-        Thread.sleep(400)
-        assertEquals("sound $how", 0f, level())
+        PretendSharing.assertSilent(how, 400)
     }
 
     private fun buttons(): Set<String> = visible().filter { it.packageName == context.packageName && it.isClickable }.map(::inside).toSet()
@@ -78,7 +76,7 @@ class SpeakerLockTest : LockedPhone() {
         assertSilent("with a wrong PIN")
         enterPin(PIN)
         until("the unlocked phone") { !keyguard.isKeyguardLocked }
-        until("sound") { !status.muted && level() > 0.01f }
+        until("sound") { !status.muted && heardLevel() }
     }
 
     @Test

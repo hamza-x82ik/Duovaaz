@@ -107,17 +107,13 @@ class SpeakerModeTest : SpeakerOnDevice() {
         waitFor("Muted")
         waitFor("Playback is muted. The laptop is still sharing.")
         screenshot("muted")
-        level()
-        Thread.sleep(500)
-        assertEquals("sound while muted", 0f, level())
+        assertSilent("while muted")
         button("Unmute").send()
         untilPlaying()
         assertEquals("Unmute asks the laptop for new sound", 1, laptop.marks.size)
         button("Mute").send()
         until("the muted state") { Speaker.status.value.muted && sharing.state == "muted" }
-        level()
-        Thread.sleep(300)
-        assertEquals("sound while muted", 0f, level())
+        assertSilent("while muted")
         button("Stop").send()
         assertOver()
     }
@@ -152,10 +148,8 @@ class SpeakerModeTest : SpeakerOnDevice() {
         screenshot("reconnecting-muted")
         laptop.comeBack()
         until("the session", 20) { phase == SpeakerPhase.PLAYING && sharing.streams == 2L }
-        level()
-        Thread.sleep(500)
+        assertSilent("while muted")
         assertTrue(Speaker.status.value.muted)
-        assertEquals("sound while muted", 0f, level())
         tap("Muted. Tap to unmute")
         untilPlaying()
     }
@@ -175,12 +169,11 @@ class SpeakerModeTest : SpeakerOnDevice() {
             connected = emptyList()
             onMain { output.devicesChanged() }
             assertEquals(SpeakerPhase.PAUSED to Interruption.NO_OUTPUT, phase to Speaker.status.value.interruption)
-            level()
+            assertSilent("right after the headphones were gone")
             waitFor("Headphones disconnected. Choose where to play.")
             screenshot("headphones-gone")
             until("the report") { sharing.state == "no_output" }
-            Thread.sleep(500)
-            assertEquals("sound came out of the loudspeaker", 0f, level())
+            assertSilent("from the loudspeaker")
 
             connected = listOf(Headphones(9002, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, null))
             onMain { output.devicesChanged() }
@@ -208,10 +201,8 @@ class SpeakerModeTest : SpeakerOnDevice() {
         val short = request(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         onMain { audio.requestAudioFocus(short) }
         waitFor("Interrupted")
-        level()
         assertEquals(SpeakerPhase.PAUSED to Interruption.OTHER_APP, phase to Speaker.status.value.interruption)
-        Thread.sleep(300)
-        assertEquals("sound during the pause", 0f, level())
+        assertSilent("during the pause")
         onMain { audio.abandonAudioFocusRequest(short) }
         untilPlaying()
 
@@ -233,9 +224,7 @@ class SpeakerModeTest : SpeakerOnDevice() {
             onMain { Speaker.output(context).setVolume(0) }
             waitFor("Volume off")
             until("the report") { laptop.reports.last().volume == 0 }
-            level()
-            Thread.sleep(300)
-            assertEquals("the level is measured after the volume", 0f, level())
+            assertSilent("with the volume at zero")
             onMain { Speaker.output(context).setVolume(100) }
             untilPlaying()
             assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC))
@@ -262,7 +251,7 @@ class SpeakerModeTest : SpeakerOnDevice() {
         Thread.sleep(3000)
         assertTrue("the phone stopped reporting", laptop.reports.size >= reports + 2)
         assertEquals("playing", sharing.state)
-        assertTrue(level() > 0.01f)
+        until("sound with the screen off") { heardLevel() }
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
     }
