@@ -87,6 +87,9 @@ class SpeakerService : Service() {
         if (following != null) Speaker.stop()
         release()
         scope.cancel()
+        // Android has removed the notification already. But if the status changed at that very moment,
+        // [show] has put it up again, and then nobody would ever take it away.
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         super.onDestroy()
     }
 

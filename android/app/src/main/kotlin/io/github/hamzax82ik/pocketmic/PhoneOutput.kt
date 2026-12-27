@@ -136,6 +136,7 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     }
 
     fun end() {
+        main.removeCallbacks(watchForCall)
         focus?.let(audio::abandonAudioFocusRequest)
         focus = null
         track = null
@@ -213,7 +214,7 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
         when (audio.requestAudioFocus(request)) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> Unit
             // During a call. Android says when it is over.
-            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> listener?.interrupt(reason())
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> pause()
             else -> listener?.lostForGood()
         }
     }
@@ -221,20 +222,39 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     private fun focusChanged(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
-                listener?.resume(Interruption.CALL)
+                main.removeCallbacks(watchForCall)
                 listener?.resume(Interruption.OTHER_APP)
+                listener?.resume(Interruption.CALL)
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> listener?.interrupt(reason())
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pause()
             AudioManager.AUDIOFOCUS_LOSS -> listener?.lostForGood()
             // For a short sound of another app, Android itself plays this one more quietly.
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
         }
     }
 
+    /** Silence first. The reason can change a moment later, see [watchForCall]. */
+    private fun pause() {
+        listener?.interrupt(if (inCall()) Interruption.CALL else Interruption.OTHER_APP)
+        main.removeCallbacks(watchForCall)
+        main.post(watchForCall)
+    }
+
+    /**
+     * For a call, Android takes the output away first and only then says that the phone is ringing.
+     * So a pause that looks like another app is checked again until the sound comes back or the
+     * session ends.
+     */
+    private val watchForCall = object : Runnable {
+        override fun run() {
+            if (inCall()) listener?.interrupt(Interruption.CALL) else main.postDelayed(this, 250)
+        }
+    }
+
     /** What the phone is doing: nothing special, ringing or in a call. A test can make it up. */
     @Volatile internal var mode: () -> Int = { audio.mode }
 
-    private fun reason() = if (mode() == AudioManager.MODE_NORMAL) Interruption.OTHER_APP else Interruption.CALL
+    private fun inCall() = mode() != AudioManager.MODE_NORMAL
 
     private companion object {
         val EXTERNAL = setOf(

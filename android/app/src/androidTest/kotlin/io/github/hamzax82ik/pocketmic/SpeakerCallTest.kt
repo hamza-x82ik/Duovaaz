@@ -13,9 +13,10 @@ class SpeakerCallTest : SpeakerOnDevice() {
         play()
         shell("touch /data/local/tmp/call-now")
         until("the call", 40) { phase == SpeakerPhase.PAUSED }
-        assertEquals(Interruption.CALL, Speaker.status.value.interruption)
+        // Android takes the output away a moment before it says why.
+        until("the reason", 2) { Speaker.status.value.interruption == Interruption.CALL }
         assertSilent("during the call", 1000)
-        assertEquals("call", sharing.state)
+        until("the report", 2) { sharing.state == "call" }
         screenshot("call")
         shell("touch /data/local/tmp/hang-up-now")
         until("the sound to come back", 40) { phase == SpeakerPhase.PLAYING }
