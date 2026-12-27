@@ -1,3 +1,5 @@
+using PocketMic.Core.Audio;
+
 namespace PocketMic.App.Ui;
 
 /// <summary>A question or an answer that covers the window until it is closed.</summary>
@@ -100,6 +102,55 @@ internal static class Dialogs
             // Enter never picks loudspeakers by accident.
             if (dialog is not null) dialog.Default = speakers || choice is null ? null : useIt;
         }
+    }
+
+    /// <summary>Speaker mode: which playback device to share. Choosing one shares nothing yet.</summary>
+    /// <param name="picked">The device that is chosen now, or null.</param>
+    public static Dialog Sources(IReadOnlyList<AudioDevice> devices, string? picked, Action<AudioDevice> use, Action close)
+    {
+        AudioDevice? choice = devices.FirstOrDefault(d => d.Id == picked);
+        var cancel = Dialog.Button("Cancel", ButtonLook.Soft, close);
+        var done = Dialog.Button("&Done", ButtonLook.Main, () => use(choice!));
+        done.Enabled = choice is not null;
+        var list = new Stack { Fill = Dialog.OnCard, Gap = 8, AccessibleRole = AccessibleRole.Grouping, AccessibleName = "Audio source" };
+        Control first = cancel;
+        foreach (var device in devices)
+        {
+            var row = new OptionRow(device.Name, "All sound sent to this device.") { Checked = device == choice };
+            if (device == choice) first = row;
+            row.CheckedChanged += (_, _) => { if (row.Checked) (choice, done.Enabled) = (device, true); };
+            list.Add(row);
+        }
+        return new Dialog("Share sound from",
+            devices.Count > 0 ? list : Dialog.Plain("Windows has no sound output right now. Connect one to share its sound."),
+            Dialog.Quiet("The selected output can still be heard locally. Windows alerts may also be shared."),
+            Dialog.Row(cancel, done)) { Cancel = cancel, Default = done, First = first };
+    }
+
+    /// <summary>The only question whose answer lets Duovaaz record the sound of this computer.</summary>
+    public static Dialog Share(string phone, string source, Action start, Action cancel)
+    {
+        var no = Dialog.Button("Cancel", ButtonLook.Soft, cancel);
+        var yes = Dialog.Button("&Start sharing", ButtonLook.Main, start);
+        return new Dialog("Share computer audio?",
+            Dialog.Plain($"{phone} will receive all audio from **{source}**, including alerts and private calls. Your local output stays on."),
+            Dialog.Row(no, yes)) { Cancel = no, Default = yes, First = yes };
+    }
+
+    public static Dialog StopAndQuit(string phone, Action stop, Action close)
+    {
+        var cancel = Dialog.Button("Cancel", ButtonLook.Soft, close);
+        var yes = Dialog.Button("&Stop sharing", ButtonLook.Main, stop);
+        return new Dialog("Stop sharing?", Dialog.Plain($"This ends playback on {phone} and closes Duovaaz."),
+            Dialog.Row(cancel, yes)) { Cancel = cancel, Default = cancel, First = cancel };
+    }
+
+    /// <param name="readings">Stays in the window's hands, so that it can show new values.</param>
+    public static Dialog Diagnostics(Readings readings, Action copy, Action close)
+    {
+        var done = Dialog.Button("&Done", ButtonLook.Main, close);
+        return new Dialog("Diagnostics", readings, Dialog.Row(Dialog.Button("C&opy details", ButtonLook.Soft, copy), done))
+        { Cancel = done, Default = done, First = done };
     }
 
     public static Dialog TestQuestion(string output, bool isCable, Action run, Action close)

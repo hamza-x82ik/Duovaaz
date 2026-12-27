@@ -2,6 +2,7 @@ using PocketMic.App.Ui;
 using PocketMic.Core.Audio;
 using PocketMic.Core.Security;
 using PocketMic.Core.Server;
+using PocketMic.Core.Speaker;
 
 namespace PocketMic.Preview;
 
@@ -11,6 +12,11 @@ internal static class Samples
     private const string Cable = "CABLE Input (VB-Audio Virtual Cable)";
 
     public static readonly MainFacts Paired = new(ReceiverState.Waiting, "Galaxy A32", false, Cable, 0);
+
+    // Speaker mode
+    private static readonly AudioDevice[] Sources = [new("1", "Speakers (Realtek Audio)", ""), new("2", "USB audio device", "")];
+    private static readonly SpeakerFacts Ready = new(SharingPhase.Idle, "Galaxy A32", Sources[0].Name, 85) { PhoneOutput = "speaker", PhoneVolume = 65 };
+    public static readonly SpeakerFacts Sharing = Ready with { Phase = SharingPhase.Sharing, PhoneState = "playing", PhoneReachable = true };
 
     private static readonly OutputOption[] Outputs =
     [
@@ -101,6 +107,8 @@ internal static class Samples
         Main("Diagnostics open", live, level: 0.1f);
         window.View.ShowDiagnostics(false);
 
+        SaveSpeaker(window, save, wait);
+
         window.Pairing.Show(Pair(true));
         window.ShowPage(window.Pairing);
         save("Pair phone");
@@ -112,5 +120,67 @@ internal static class Samples
         window.Pairing.ShowTyping(true);
         save("Typed pairing, expired");
         window.ShowPage(window.View);
+    }
+
+    /// <summary>The names are those of the pictures in the design, with "Speaker" before them.</summary>
+    private static void SaveSpeaker(MicWindow window, Action<string> save, Action<double> wait)
+    {
+        void Speaker(string name, SpeakerFacts facts, Dialog? dialog = null, float level = 0)
+        {
+            window.ShowPage(window.View);
+            window.View.Show(facts);
+            window.ShowState(facts.IconName);
+            wait(10);
+            for (int i = 0; i < 60; i++) window.View.ShowSharedLevels(new AudioLevel(level, level, false), new AudioLevel(level * 0.4f, level * 0.4f, false), 0.03);
+            window.Ask(dialog);
+            wait(0.5);
+            save("Speaker, " + name);
+            window.Ask(null);
+        }
+
+        static void Nothing() { }
+        const float music = 0.3f;
+        var away = Sharing with { Phase = SharingPhase.Reconnecting, SecondsLeft = 60, PhoneReachable = false };
+        var paused = Sharing with { Phase = SharingPhase.Paused };
+        var asked = Ready with { Phase = SharingPhase.Asked, PhoneReachable = true };
+
+        Speaker("Pairing", Ready with { Phone = null, PhoneOutput = null });
+        Speaker("Ready", Ready);
+        Speaker("Timed out", Ready with { Ended = "timeout", EndedIn = SharingPhase.Reconnecting });
+        Speaker("Invitation from Windows", Ready with { Phase = SharingPhase.Invited, PhoneReachable = true });
+        Speaker("Request from phone", asked);
+        Speaker("Approval", asked, Dialogs.Share("Galaxy A32", Sources[0].Name, Nothing, Nothing));
+        Speaker("Connecting", Ready with { Phase = SharingPhase.Connecting, PhoneReachable = true });
+        Speaker("Playing", Sharing, level: music);
+        Speaker("Headphones", Sharing with { PhoneOutput = "headphones" }, level: music);
+        Speaker("Muted", Sharing with { Muted = true, PhoneState = "muted" }, level: music);
+        Speaker("Volume off", Sharing with { PhoneVolume = 0 }, level: music);
+        Speaker("Level at zero", Sharing with { SendLevel = 0, PhoneState = "quiet" });
+        Speaker("Quiet laptop", Sharing with { PhoneState = "quiet" });
+        Speaker("Reconnecting", away);
+        Speaker("Reconnecting while muted", away with { Muted = true });
+        Speaker("Incoming call", paused with { PhoneState = "call" });
+        Speaker("Headphones unplugged", paused with { PhoneState = "no_output", PhoneOutput = "headphones" });
+        Speaker("Source missing", Sharing with { Phase = SharingPhase.NeedsSource, SourceMissing = true });
+        Speaker("Source chooser", Sharing, Dialogs.Sources(Sources, "1", _ => { }, Nothing), music);
+        Speaker("Stop and quit", Sharing, Dialogs.StopAndQuit("Galaxy A32", Nothing, Nothing), music);
+        var readings = new Readings { Behind = Dialog.OnCard };
+        readings.Show([
+            new("Session", "Sharing"), new("Phone", "Galaxy A32"), new("Transport", "Wi-Fi, ready on port 8765"), new("Address", Addresses[0]),
+            new("Source", Sources[0].Name), new("Phone output", "Phone speaker"), new("Phone volume", "65%"),
+            new("Sent, dropped before sending", "42 s, 0 ms"), new("Buffer on the phone", "48 ms"), new("Phone output delay, estimate", "40 ms"),
+            new("Lost, gaps, skipped", "0, 0, 0 ms"), new("Round trip", "9 ms"), new("Clock correction", "12 ppm"),
+        ]);
+        Speaker("Diagnostics", Sharing, Dialogs.Diagnostics(readings, Nothing, Nothing), music);
+        Speaker("Long name", Sharing with { Phone = "The very long name of somebody\u2019s telephone", Source = "Loudspeakers of a very long name (Realtek High Definition Audio)" }, level: music);
+        Main("Speaker, Microphone mode without a cable", Paired with { Output = null, CableInstalled = false });
+
+        void Main(string name, MainFacts facts)
+        {
+            window.View.Show(facts);
+            window.ShowState(facts.IconName);
+            wait(10);
+            save(name);
+        }
     }
 }

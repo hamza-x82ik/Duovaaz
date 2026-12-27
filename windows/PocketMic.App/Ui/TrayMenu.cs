@@ -5,15 +5,16 @@ namespace PocketMic.App.Ui;
 /// <summary>The menu of the icon next to the clock. A normal Windows menu in the colours of the design.</summary>
 internal sealed partial class TrayMenu : ContextMenuStrip
 {
-    private readonly ToolStripMenuItem _status = new() { Enabled = false }, _disconnect;
+    private readonly ToolStripMenuItem _status = new() { Enabled = false }, _stop;
 
-    public TrayMenu(Action open, Action disconnect, Action quit)
+    /// <param name="stop">Ends the session of the mode that is shown.</param>
+    public TrayMenu(Action open, Action stop, Action quit)
     {
-        _disconnect = new ToolStripMenuItem("&Disconnect phone", null, (_, _) => disconnect());
+        _stop = new ToolStripMenuItem("&Disconnect phone", null, (_, _) => stop());
         ShowImageMargin = false;
         Items.AddRange([
             _status, new ToolStripSeparator(),
-            new ToolStripMenuItem("&Open Duovaaz", null, (_, _) => open()), _disconnect, new ToolStripMenuItem("&Quit", null, (_, _) => quit()),
+            new ToolStripMenuItem("&Open Duovaaz", null, (_, _) => open()), _stop, new ToolStripMenuItem("&Quit", null, (_, _) => quit()),
         ]);
         if (SystemInformation.HighContrast) return;
         Renderer = new Look();
@@ -25,11 +26,12 @@ internal sealed partial class TrayMenu : ContextMenuStrip
         }
     }
 
-    public void Show(MainFacts facts)
+    public void Show(WindowFacts facts)
     {
         string text = "Duovaaz: " + facts.Title.Replace("&", "&&");
         if (_status.Text != text) _status.Text = text;
-        _disconnect.Enabled = facts.Connected;
+        if (_stop.Text != facts.StopText) _stop.Text = facts.StopText;
+        _stop.Enabled = facts.CanStop;
     }
 
     protected override void OnHandleCreated(EventArgs e)

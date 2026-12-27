@@ -7,8 +7,11 @@ using PocketMic.Core.Server;
 
 namespace PocketMic.App;
 
-/// <summary>Connects the window with the real receiver. How things look is decided in the folder Ui.</summary>
-internal sealed class MainForm : MicWindow
+/// <summary>
+/// Connects the window with the real receiver. How things look is decided in the folder Ui.
+/// What belongs only to Speaker mode is in MainForm.Speaker.cs.
+/// </summary>
+internal sealed partial class MainForm : MicWindow
 {
     private const string CableWebsite = "https://vb-audio.com/Cable/";
     private const double SilenceSeconds = 3, LostSeconds = 60;       // the phone gives up after 60 seconds
@@ -22,7 +25,8 @@ internal sealed class MainForm : MicWindow
     private CancellationTokenSource? _test;
     private Icon? _trayIcon;
     private string _trayState = "";
-    private bool _savingSettings, _forgetting, _quitting, _hintShown;
+    private bool _savingSettings, _forgetting, _quitting;
+    private readonly HashSet<UseMode> _hintsShown = [];
     private string? _choiceProblem;
     private double _lastFrame, _nextTexts, _nextDevices, _silentFor;
     private ReceiverState _stateBefore;
@@ -31,12 +35,14 @@ internal sealed class MainForm : MicWindow
     public MainForm(ReceiverHost host)
     {
         _host = host;
-        _menu = new TrayMenu(ShowWindow, () => _host.Server.Disconnect("disconnected on the laptop"), () => { _quitting = true; Close(); });
+        _mode = host.Settings.Mode;
+        _menu = new TrayMenu(ShowWindow, StopFromMenu, AskToQuit);
         _tray.ContextMenuStrip = _menu;
         _tray.DoubleClick += (_, _) => ShowWindow();
 
         View.Boost.Value = BoostFromSettings();
         View.Boost.ValueChanged += (_, _) => Save(_host.Settings with { GainDb = View.Boost.Value });
+        ConnectSpeakerMode();
         View.OpenCableWebsite += OpenCableWebsite;
         View.ChooseOutput += ChooseOutput;
         View.PairPhone += OpenPairing;
@@ -62,14 +68,20 @@ internal sealed class MainForm : MicWindow
     {
         double now = _clock.Elapsed.TotalSeconds, passed = now - _lastFrame;
         _lastFrame = now;
-        if (Visible)
+        if (Visible && _mode == UseMode.Speaker)
+        {
+            var (source, sent) = _host.Sharing.TakeLevels();
+            View.ShowSharedLevels(source, sent, passed);
+        }
+        else if (Visible)
         {
             var level = _host.Pipeline.TakeLevel();
             View.ShowLevel(level, _host.Settings.GainDb, passed);
             _silentFor = AudioLevel.ToDb(level.Peak) <= MeterBallistics.Nothing ? _silentFor + passed : 0;
         }
         else _silentFor = 0;                                 // nobody measured
-        if (now < _nextTexts) return;                        // the texts need only two updates per second
+        if (now < _nextTexts && !_sharingChanged) return;    // the texts need only two updates per second
+        _sharingChanged = false;
         _nextTexts = now + 0.5;
         if (now >= _nextDevices && _host.Server.State == ReceiverState.Waiting && _test is null)
         {
@@ -77,7 +89,8 @@ internal sealed class MainForm : MicWindow
             RefreshDevices();
         }
         UpdateTexts();
-        if (Visible && View.DiagnosticsOpen) ShowDiagnostics();
+        if (Visible && View.DiagnosticsOpen && _mode == UseMode.Microphone) ShowDiagnostics();
+        RefreshShareDiagnostics();
         if (PairingOpen) ShowPairing();
     }
 
@@ -87,7 +100,9 @@ internal sealed class MainForm : MicWindow
         WatchForLoss(state);
         if (state != ReceiverState.Live) _silentFor = 0;
 
-        var facts = Facts(state);
+        var sharing = _host.Sharing.Status;
+        FollowTheSession(state, sharing);
+        WindowFacts facts = _mode == UseMode.Speaker ? ShareFacts(sharing) : Facts(state);
         if (View.Show(facts)) ShowBehind();
         ShowState(facts.IconName);
         _menu.Show(facts);
@@ -174,7 +189,7 @@ internal sealed class MainForm : MicWindow
     /// <summary>For somebody who reports a problem. The log never contains codes or credentials.</summary>
     private void CopyDetails()
     {
-        string text = string.Join(Environment.NewLine, Diagnostics().Select(r => $"{r.Name}: {r.Value}"))
+        string text = string.Join(Environment.NewLine, (_mode == UseMode.Speaker ? ShareDiagnostics() : Diagnostics()).Select(r => $"{r.Name}: {r.Value}"))
             + Environment.NewLine + Environment.NewLine + _host.RecentLog;
         try { Clipboard.SetText(text); }
         catch (ExternalException) { Ask(Dialogs.Problem("Nothing was copied", "Another program is using the clipboard. Try again in a moment.", CloseDialog)); }
@@ -199,6 +214,7 @@ internal sealed class MainForm : MicWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             View.Boost.Value = BoostFromSettings();
+            View.SendLevel.Value = _host.Settings.SendLevel;
             Ask(Dialogs.Problem("The setting wasn\u2019t saved", $"Duovaaz could not write its settings file, so nothing was changed. {e.Message}", CloseDialog));
             return false;
         }
@@ -212,6 +228,7 @@ internal sealed class MainForm : MicWindow
     private void LoadDevices()
     {
         _devices = AudioDevices.Playback();
+        (_sources, _suggestedSource) = (_host.SystemAudio.Sources(), _host.SystemAudio.DefaultSourceId());
         var choice = DeviceChoice.Resolve(_devices, _host.Settings.OutputDeviceId, _host.Settings.OutputDeviceName);
         // The only virtual cable is a safe automatic choice. Speakers never are, and
         // a device that the user chose earlier is never replaced.
@@ -223,7 +240,8 @@ internal sealed class MainForm : MicWindow
     private void RefreshDevices()
     {
         // An open list must not change under the mouse.
-        if (OpenDialog is null && !AudioDevices.Playback().SequenceEqual(_devices)) LoadDevices();
+        if (OpenDialog is null && (!AudioDevices.Playback().SequenceEqual(_devices)
+            || !_host.SystemAudio.Sources().SequenceEqual(_sources) || _suggestedSource != _host.SystemAudio.DefaultSourceId())) LoadDevices();
     }
 
     private bool SelectOutput(AudioDevice device) =>
@@ -377,14 +395,15 @@ internal sealed class MainForm : MicWindow
             if (OpenDialog is not null) CloseDialog();
             if (PairingOpen) ClosePairing();
             Hide();
-            if (!_hintShown) _tray.ShowBalloonTip(4000, "Duovaaz is still running",
-                "Closing the window doesn\u2019t stop the mic. Stop it on your phone, or use this tray icon.", ToolTipIcon.Info);
-            _hintShown = true;
+            if (_hintsShown.Add(_mode)) _tray.ShowBalloonTip(4000, "Duovaaz is still running",
+                _mode == UseMode.Speaker ? "Closing the window doesn\u2019t stop sharing. Stop it on your phone, or use this tray icon."
+                    : "Closing the window doesn\u2019t stop the mic. Stop it on your phone, or use this tray icon.", ToolTipIcon.Info);
             return;
         }
         _quitting = true;
         _timer.Stop();
         _host.Server.Paired -= OnPaired;
+        DisconnectSpeakerMode();
         _host.Pairing.Close();
         _tray.Visible = false;
         base.OnFormClosing(e);

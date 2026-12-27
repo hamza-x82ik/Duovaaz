@@ -56,7 +56,7 @@ internal abstract class Card : Block
     }
 }
 
-internal enum ButtonLook { Main, Soft, Destructive, Link, Band }
+internal enum ButtonLook { Main, Soft, Destructive, Link, Band, BandLine }
 
 /// <summary>A real Windows button that only looks different, so keyboard and screen readers work as usual.</summary>
 internal sealed class MicButton : Button
@@ -87,12 +87,13 @@ internal sealed class MicButton : Button
     /// <summary>The colours of the status band, for a button that lies on it.</summary>
     internal Field On { get; set { field = value; Invalidate(); } } = Palette.Current.Idle;
 
-    private bool Round => Look is ButtonLook.Main or ButtonLook.Band;
+    private bool OnBand => Look is ButtonLook.Band or ButtonLook.BandLine;
+    private bool Round => Look == ButtonLook.Main || OnBand;
 
     public override Size GetPreferredSize(Size proposedSize)
     {
         var text = TextRenderer.MeasureText(Text, this.Font(TextSize.Body, Strong), Size.Empty, TextFormatFlags.NoPadding);
-        int side = this.Px(Look switch { ButtonLook.Main or ButtonLook.Band => 19, ButtonLook.Link => 6, _ => 15 });
+        int side = this.Px(Look switch { ButtonLook.Main or ButtonLook.Band or ButtonLook.BandLine => 19, ButtonLook.Link => 6, _ => 15 });
         return new Size(text.Width + 2 * side, Math.Max(this.Px(Round ? 38 : 34), text.Height + this.Px(8)));
     }
 
@@ -118,11 +119,11 @@ internal sealed class MicButton : Button
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        Color behind = Look == ButtonLook.Band ? On.Back : Behind(Palette.Current);
+        Color behind = OnBand ? On.Back : Behind(Palette.Current);
         double size = _size.Value;
         e.Graphics.Clear(behind);
         // The band changes its colour slowly. Then so does the space around the button.
-        if (Look == ButtonLook.Band && Parent is StatusBand band) e.Graphics.Clear(behind = band.Shown);
+        if (OnBand && Parent is StatusBand band) e.Graphics.Clear(behind = band.Shown);
         if (size == 1) DrawButton(e.Graphics, behind);
         else Shapes.Scaled(e.Graphics, ClientRectangle, size, 1, behind, g => DrawButton(g, behind));
     }
@@ -135,6 +136,7 @@ internal sealed class MicButton : Button
         {
             ButtonLook.Main => (colors.Action, colors.OnAction),
             ButtonLook.Band => (On.Text, On.Back),
+            ButtonLook.BandLine => (behind, On.Text),
             ButtonLook.Destructive => (colors.Raised, colors.Destructive),
             ButtonLook.Link => (behind, colors.Text),
             _ => (colors.Raised, colors.Text),
@@ -153,6 +155,13 @@ internal sealed class MicButton : Button
             using var shape = Shapes.Rounded(area, radius);
             using var brush = new SolidBrush(back);
             g.FillPath(brush, shape);
+        }
+        if (Look == ButtonLook.BandLine)
+        {
+            float edge = 1.5f * DeviceDpi / 96;
+            using var shape = Shapes.Rounded(RectangleF.Inflate(area, -edge / 2, -edge / 2), radius);
+            using var pen = new Pen(text, edge);
+            g.DrawPath(pen, shape);
         }
         if (SystemInformation.HighContrast || (Focused && ShowFocusCues))
         {

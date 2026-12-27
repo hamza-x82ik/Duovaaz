@@ -38,6 +38,10 @@ internal sealed record Palette
     public required Color Meter { get; init; }
     public required Color NearClipping { get; init; }
 
+    /// <summary>The chosen half of the mode switch.</summary>
+    public required Color Switch { get; init; }
+    public required Color OnSwitch { get; init; }
+
     public Field Of(Mood mood) => mood switch
     {
         Mood.Live => Live, Mood.Muted => Muted, Mood.Attention => Attention, _ => Idle,
@@ -54,7 +58,7 @@ internal sealed record Palette
         Signal = Hex(0x5CC4B3), OnSignal = Hex(0x04231F), Destructive = Hex(0xFF9D8F), Warning = Hex(0xF0A93B),
         Idle = new(Hex(0x1D1D1F), Hex(0xF5F5F7)), Live = new(Hex(0x087B6F), Color.White),
         Muted = new(Hex(0xF5F5F7), Hex(0x1D1D1F)), Attention = new(Hex(0xF0A93B), Hex(0x241700)),
-        Meter = Hex(0xAEF7EA), NearClipping = Hex(0xFF8A70),
+        Meter = Hex(0xAEF7EA), NearClipping = Hex(0xFF8A70), Switch = Hex(0x55555A), OnSwitch = Hex(0xF5F5F7),
     };
 
     public static readonly Palette Light = new()
@@ -65,7 +69,7 @@ internal sealed record Palette
         Signal = Hex(0x0A7A6E), OnSignal = Color.White, Destructive = Hex(0xB02A1C), Warning = Hex(0x885300),
         Idle = new(Color.White, Hex(0x1D1D1F)), Live = new(Hex(0x087B6F), Color.White),
         Muted = new(Hex(0x1D1D1F), Hex(0xF5F5F7)), Attention = new(Hex(0xF5B754), Hex(0x241700)),
-        Meter = Hex(0xAEF7EA), NearClipping = Hex(0xFF8A70),
+        Meter = Hex(0xAEF7EA), NearClipping = Hex(0xFF8A70), Switch = Color.White, OnSwitch = Hex(0x1D1D1F),
     };
 
     /// <summary>In a Windows contrast theme only the colours of Windows count. Words and icons tell the state.</summary>
@@ -83,6 +87,7 @@ internal sealed record Palette
             Destructive = SystemColors.WindowText, Warning = SystemColors.WindowText,
             Idle = plain, Live = strong, Muted = plain, Attention = plain,
             Meter = SystemColors.HighlightText, NearClipping = SystemColors.HighlightText,
+            Switch = SystemColors.Highlight, OnSwitch = SystemColors.HighlightText,
         };
     }
 
@@ -213,7 +218,7 @@ internal static class Icons
 {
     public static Icon App { get; } = Load("Duovaaz", SystemInformation.IconSize);
 
-    /// <param name="state">waiting, live, muted or problem.</param>
+    /// <param name="state">waiting, live, muted or problem. In Speaker mode with "speaker-" before it.</param>
     public static Icon Small(string state, bool onDark) => Load($"{state}-{(onDark ? "dark" : "light")}", SystemInformation.SmallIconSize);
 
     /// <summary>The taskbar has its own setting for dark and light.</summary>

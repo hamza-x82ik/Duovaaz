@@ -36,12 +36,17 @@ public class FactsTests
     }
 
     [Fact]
-    public void APhoneIsNeverPairedWithoutAWorkingOutputOrDuringASession()
+    public void APhoneIsNeverPairedDuringASessionAndNothingIsTestedWithoutAnOutput()
     {
+        // Speaker mode needs no output for the microphone, so pairing does not wait for one.
         Assert.True(Paired.CanPair);
-        Assert.False((Paired with { Output = null }).CanPair);
-        Assert.False((Paired with { OutputProblem = "gone" }).CanPair);
+        Assert.True((Paired with { Output = null }).CanPair);
         Assert.False((Paired with { State = ReceiverState.Live }).CanPair);
+        Assert.False((Paired with { State = ReceiverState.Muted }).CanPair);
+        Assert.True(Paired.CanTest);
+        Assert.False((Paired with { Output = null }).CanTest);
+        Assert.False((Paired with { OutputProblem = "gone" }).CanTest);
+        Assert.False((Paired with { State = ReceiverState.Live }).CanTest);
         Assert.False((Paired with { State = ReceiverState.Muted }).CanTest);
         Assert.False((Paired with { Testing = true }).CanTest);
     }
@@ -140,7 +145,8 @@ public class WindowTests
             Application.DoEvents();
             return [.. All(window.View).OfType<MicButton>().Where(b => b.Visible).Select(b => b.Text.Replace("&", ""))];
         }
-        Assert.Equal(["Open VB-Audio\u2019s website", "Choose an output"], Shown(Paired with { Phone = null, Output = null, CableInstalled = false }));
+        Assert.Equal(["Open VB-Audio\u2019s website", "Pair phone first", "Choose an output"], Shown(Paired with { Phone = null, Output = null, CableInstalled = false }));
+        Assert.Equal(["Choose output", "Pair phone first"], Shown(Paired with { Phone = null, Output = null }));
         Assert.Equal(["Pair phone", "Test microphone path", "Change output"], Shown(Paired with { Phone = null }));
         Assert.DoesNotContain("Pair again", Shown(Paired with { State = ReceiverState.Live }));
         Assert.Contains("Pair again", Shown(Paired));

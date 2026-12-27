@@ -4,7 +4,7 @@ using System.Drawing.Text;
 
 namespace PocketMic.App.Ui;
 
-internal enum Glyph { Phone, Wifi, Bluetooth, Cable, CallApp, Check, Warning }
+internal enum Glyph { Phone, Wifi, Bluetooth, Cable, CallApp, Check, Warning, Microphone, Laptop, Speaker, SpeakerOff, Headphones }
 
 internal static class Shapes
 {
@@ -132,6 +132,33 @@ internal static class Shapes
                 break;
             case Glyph.CallApp:
                 g.DrawPolygon(pen, [new PointF(4, 5), new(20, 5), new(20, 16), new(11, 16), new(7, 20), new(7, 16), new(4, 16)]);
+                break;
+            case Glyph.Microphone:
+                using (var capsule = Rounded(new RectangleF(9, 3, 6, 11), 3)) g.DrawPath(pen, capsule);
+                g.DrawArc(pen, 5.5f, 4.5f, 13, 13, 0, 180);
+                g.DrawLine(pen, 12, 17.5f, 12, 21);
+                break;
+            case Glyph.Laptop:
+                using (var lid = Rounded(new RectangleF(4, 5, 16, 11), 1.5f)) g.DrawPath(pen, lid);
+                g.DrawLine(pen, 2, 19.5f, 22, 19.5f);
+                break;
+            case Glyph.Speaker or Glyph.SpeakerOff:
+                g.DrawPolygon(pen, [new PointF(3, 9), new(7, 9), new(12, 5), new(12, 19), new(7, 15), new(3, 15)]);
+                if (glyph == Glyph.Speaker)
+                {
+                    g.DrawBezier(pen, 16, 9, 18, 11, 18, 13, 16, 15);
+                    g.DrawBezier(pen, 19, 6, 23, 10, 23, 14, 19, 18);
+                    break;
+                }
+                g.DrawLine(pen, 16, 9, 22, 15);
+                g.DrawLine(pen, 22, 9, 16, 15);
+                break;
+            case Glyph.Headphones:
+                g.DrawArc(pen, 3, 3, 18, 18, 180, 180);
+                g.DrawLine(pen, 3, 12, 3, 15);
+                g.DrawLine(pen, 21, 12, 21, 15);
+                using (var left = Rounded(new RectangleF(3, 12, 5, 8), 2)) g.DrawPath(pen, left);
+                using (var right = Rounded(new RectangleF(16, 12, 5, 8), 2)) g.DrawPath(pen, right);
                 break;
             case Glyph.Check:
                 g.DrawLines(pen, [new PointF(5, 12.5f), new(9.5f, 17), new(19, 7)]);

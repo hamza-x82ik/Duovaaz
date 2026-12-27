@@ -115,7 +115,7 @@ internal partial class MicWindow : Form
         if (IsHandleCreated && Bottom > screen.Bottom) Top = Math.Max(screen.Top, screen.Bottom - Height);
     }
 
-    /// <param name="state">waiting, live, muted or problem.</param>
+    /// <param name="state">The name of the icon, from <see cref="WindowFacts.IconName"/>.</param>
     public void ShowState(string state)
     {
         if (_state == state) return;

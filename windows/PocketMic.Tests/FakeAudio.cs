@@ -23,7 +23,7 @@ internal sealed class FakeAudio : ISystemAudio
     public volatile bool Interrupt;
     public int Rate { get; init; } = 48000;
 
-    public IReadOnlyList<AudioDevice> Sources() => [Speakers, Headset];
+    public IReadOnlyList<AudioDevice> Sources() => [.. new[] { Speakers, Headset }.Where(d => Present[d.Id])];
     public string? DefaultSourceId() => Speakers.Id;
     public bool IsAvailable(string id) => Present[id];
 

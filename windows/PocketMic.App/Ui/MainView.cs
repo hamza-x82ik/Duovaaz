@@ -1,6 +1,7 @@
 using System.Windows.Forms.Automation;
 using PocketMic.Core.Audio;
 using PocketMic.Core.Server;
+using PocketMic.Core.Speaker;
 
 namespace PocketMic.App.Ui;
 
@@ -59,57 +60,89 @@ internal abstract class Page : ScrollableControl
 internal sealed class MainView : Page
 {
     private readonly StatusBand _status = new();
+    private readonly ModeSwitch _modes = new();
     private readonly StepList _steps = new();
     private readonly PathCard _path = new();
-    private readonly BoostCard _boost = new();
+    private readonly LevelCard _boost = new("Volume boost", "Volume boost in decibels", -20, 30, 0, LevelCard.Decibels, "Louder or softer, on this PC only");
     private readonly ActionRow _actions = new();
+    private readonly SharePathCard _sharePath = new();
+    private readonly LevelCard _sendLevel = new("Send level", "Send level in percent", 0, 100, SpeakerSharing.DefaultLevel, value => $"{value}%", "Only changes the phone");
+    private readonly ShareActions _shareActions = new();
     private readonly Readings _readings = new();
     private readonly MicButton _copy = new("C&opy details", ButtonLook.Link, c => c.Background);
     private readonly ButtonRow _copyRow;
-    private readonly MeterBallistics _fromPhone = new(), _sent = new();
-    private MainFacts? _facts;
+    private readonly MeterBallistics _fromPhone = new(), _sent = new(), _shared = new() { Warns = false }, _source = new() { Warns = false };
+    private WindowFacts? _facts;
     private double _waited;
-    private float _loudest;
+    private float _loudest, _loudestSource;
 
     public MainView()
     {
         _copyRow = new ButtonRow(true, _copy);
         // Also the order of the Tab key.
-        Controls.AddRange([_status, _steps, _path, _boost, _actions, _readings, _copyRow]);
+        Controls.AddRange([_status, _modes, _steps, _path, _boost, _actions, _sharePath, _sendLevel, _shareActions, _readings, _copyRow]);
         foreach (Control part in Controls) part.Visible = part == _status;
-        _status.Next.Click += (_, _) => (_facts?.Stage switch
+        _status.Next.Click += (_, _) => (_facts switch
         {
-            Stage.NeedsCable => OpenCableWebsite, Stage.NeedsOutput => ChooseOutput, _ => PairPhone,
+            MainFacts { Stage: Stage.NeedsCable } => OpenCableWebsite,
+            MainFacts { Stage: Stage.NeedsOutput } => ChooseOutput,
+            SpeakerFacts { Phone: not null } share => share.NextStep == "&Choose source" ? ChooseSource : ShareSound,
+            _ => PairPhone,
         })?.Invoke();
+        _status.Other.Click += (_, _) => DeclineRequest?.Invoke();
+        _modes.Chosen += mode => ModeChosen?.Invoke(mode);
         _path.PairAgain.Click += (_, _) => PairPhone?.Invoke();
         _path.ChangeOutput.Click += (_, _) => ChooseOutput?.Invoke();
         _path.ChooseOutput.Click += (_, _) => ChooseOutput?.Invoke();
         _actions.Change.Click += (_, _) => ChooseOutput?.Invoke();
         _actions.Test.Click += (_, _) => TestPath?.Invoke();
         _actions.Forget.Click += (_, _) => ForgetPhone?.Invoke();
+        _actions.PairFirst.Click += (_, _) => PairPhone?.Invoke();
+        _sharePath.ChangeSource.Click += (_, _) => ChooseSource?.Invoke();
+        _shareActions.Diagnostics.Click += (_, _) => ShareDiagnostics?.Invoke();
+        _shareActions.Stop.Click += (_, _) => StopSharing?.Invoke();
+        _shareActions.Forget.Click += (_, _) => ForgetPhone?.Invoke();
         _actions.Diagnostics.Click += (_, _) => ShowDiagnostics(!DiagnosticsOpen);
         _copy.Click += (_, _) => CopyDetails?.Invoke();
     }
 
     public event Action? OpenCableWebsite, ChooseOutput, PairPhone, TestPath, ForgetPhone, CopyDetails, DiagnosticsOpened;
 
+    /// <summary>Speaker mode. <see cref="ShareSound"/> only asks for the question. It starts nothing.</summary>
+    public event Action? ChooseSource, ShareSound, DeclineRequest, StopSharing, ShareDiagnostics;
+    public event Action<UseMode>? ModeChosen;
+
     public MicButton Diagnostics => _actions.Diagnostics;
     public MicSlider Boost => _boost.Slider;
+    public MicSlider SendLevel => _sendLevel.Slider;
     public bool DiagnosticsOpen { get; private set; }
 
     /// <summary>Returns false if everything already looks like this.</summary>
-    public bool Show(MainFacts facts)
+    public bool Show(WindowFacts facts)
     {
         if (facts == _facts) return false;
+        if (facts.GetType() != _facts?.GetType()) (_waited, _loudest, _loudestSource) = (0, 0, 0);
         _facts = facts;
         _status.Show(facts);
-        if (facts.Setup) _steps.Show(facts);
-        else
+        _modes.Show(facts is SpeakerFacts ? UseMode.Speaker : UseMode.Microphone, facts.CanSwitch);
+        if (facts is SpeakerFacts share)
         {
-            _path.Show(facts);
-            _boost.Show(facts);
+            _status.ShowLevel(_shared);
+            _sharePath.Show(share);
+            _sendLevel.Show(share.SendLevel, "Laptop sound, before Send level");
+            _shareActions.Show(share);
         }
-        _actions.Show(facts);
+        else if (facts is MainFacts mic)
+        {
+            _status.ShowLevel(_fromPhone);
+            if (mic.Setup) _steps.Show(mic);
+            else
+            {
+                _path.Show(mic);
+                _boost.Show(mic.BoostDb, mic.OutputProblem is null ? $"Sent to {mic.ShortOutput}" : "Not sent anywhere");
+            }
+            _actions.Show(mic);
+        }
         ShowParts();
         return true;
     }
@@ -138,27 +171,50 @@ internal sealed class MainView : Page
     /// <param name="level">What the pipeline measured: the sound that went to the output.</param>
     public void ShowLevel(AudioLevel level, double boostDb, double seconds)
     {
-        if (_facts is null || _facts.Setup) return;
+        if (_facts is not MainFacts { Setup: false } facts) return;
         // Without animations in Windows the meters move only twice a second. Silence still shows at once.
         _waited += seconds;
         _loudest = Math.Max(_loudest, level.Peak);
         if (Motion.Reduced && _waited < 0.5 && level.Peak > 0) return;
         // Without an output nothing is sent anywhere, whatever the pipeline has measured.
-        if (_facts.OutputProblem is null) _sent.Step(AudioLevel.ToDb(_loudest), _waited); else _sent.Reset();
+        if (facts.OutputProblem is null) _sent.Step(AudioLevel.ToDb(_loudest), _waited); else _sent.Reset();
         _fromPhone.Step(MeterBallistics.BeforeBoostDb(_loudest, boostDb), _waited);
         (_waited, _loudest) = (0, 0);
         _status.ShowLevel(_fromPhone);
         _boost.ShowLevel(_sent);
     }
 
-    protected override int SpaceBelow => this.Px(_facts?.Setup == true ? 22 : 12);
+    /// <param name="source">What this laptop plays, before the send level.</param>
+    /// <param name="sent">What goes to the phone.</param>
+    public void ShowSharedLevels(AudioLevel source, AudioLevel sent, double seconds)
+    {
+        if (_facts is not SpeakerFacts) return;
+        _waited += seconds;
+        (_loudestSource, _loudest) = (Math.Max(_loudestSource, source.Peak), Math.Max(_loudest, sent.Peak));
+        if (Motion.Reduced && _waited < 0.5 && source.Peak > 0) return;
+        _source.Step(AudioLevel.ToDb(_loudestSource), _waited);
+        _shared.Step(AudioLevel.ToDb(_loudest), _waited);
+        (_waited, _loudest, _loudestSource) = (0, 0, 0);
+        _status.ShowLevel(_shared);
+        _sendLevel.ShowLevel(_source);
+    }
+
+    protected override int SpaceBelow => this.Px(_facts is MainFacts { Setup: true } ? 22 : 12);
 
     protected override IEnumerable<(Block Block, int Top, int Side)> Blocks()
     {
         int gap = this.Px(10), side = this.Px(14);
         yield return (_status, 0, 0);
         if (_facts is null) yield break;
-        if (_facts.Setup)
+        if (_facts.HasModes) yield return (_modes, gap, side);
+        if (_facts is SpeakerFacts)
+        {
+            yield return (_sharePath, gap, side);
+            yield return (_sendLevel, gap, side);
+            yield return (_shareActions, this.Px(16), side);
+            yield break;
+        }
+        if (_facts is MainFacts { Setup: true })
         {
             yield return (_steps, this.Px(20), this.Px(22));
             if (_actions.Any) yield return (_actions, this.Px(14), this.Px(22));
@@ -178,7 +234,7 @@ internal sealed class StatusBand : Block
 {
     private readonly Transition _arrival;                    // 0 = the status just changed, 1 = settled
     private MeterBallistics _meter = new();
-    private MainFacts? _facts;
+    private WindowFacts? _facts;
     private Color _from;
     private bool _tooLoud;
 
@@ -186,10 +242,19 @@ internal sealed class StatusBand : Block
     {
         _arrival = new Transition(this, 1, 0, Motion.StatusMs);
         AccessibleRole = AccessibleRole.StaticText;
-        Controls.Add(Next);
+        Controls.AddRange([Next, Other]);
     }
 
     public MicButton Next { get; } = new("", ButtonLook.Band, c => c.Idle.Back) { Visible = false };
+    public MicButton Other { get; } = new("", ButtonLook.BandLine, c => c.Idle.Back) { Visible = false };
+    private IEnumerable<MicButton> Buttons
+    {
+        get
+        {
+            if (_facts?.NextStep is not null) yield return Next;
+            if (_facts?.OtherStep is not null) yield return Other;
+        }
+    }
 
     /// <summary>The colour that is visible at this moment.</summary>
     public Color Shown
@@ -202,7 +267,7 @@ internal sealed class StatusBand : Block
         }
     }
 
-    public void Show(MainFacts facts)
+    public void Show(WindowFacts facts)
     {
         if (facts == _facts) return;
         bool newStatus = _facts is not null && _facts.Title != facts.Title;
@@ -214,9 +279,12 @@ internal sealed class StatusBand : Block
         }
         _facts = facts;
         AccessibleName = $"{facts.Title}. {facts.Detail}";
-        Next.On = Colors.Of(facts.Mood);
-        Next.Visible = facts.NextStep is not null;
-        if (facts.NextStep is { } step && Next.Text != step) Next.Text = step;
+        foreach (var (button, text) in new[] { (Next, facts.NextStep), (Other, facts.OtherStep) })
+        {
+            button.On = Colors.Of(facts.Mood);
+            button.Visible = text is not null;
+            if (text is not null && button.Text != text) button.Text = text;
+        }
         PerformLayout();
         // Screen readers say the new status, but never the level.
         if (newStatus)
@@ -240,17 +308,31 @@ internal sealed class StatusBand : Block
     private Rectangle Bar(int width) =>
         new(this.Px(26), this.Px(22 + 4 + 14) + TitleHeight(width) + DetailHeight(width), Inner(width), this.Px(16));
 
-    public override int HeightFor(int width) => _facts?.Setup == true
-        ? ButtonTop(width) + (_facts.NextStep is null ? 0 : Next.GetPreferredSize(default).Height) + this.Px(22)
-        : Bar(width).Bottom + this.Px(5 + 22) + this.Font(TextSize.Supporting).Height;
+    public override int HeightFor(int width) => Math.Max(this.Px(_facts?.BandHeight ?? 0), _facts?.HasMeter == false
+        ? ButtonTop(width) + PlaceButtons(width, false) + this.Px(22)
+        : Bar(width).Bottom + this.Px(5 + 22) + this.Font(TextSize.Supporting).Height);
+
+    /// <summary>Next to each other, or below each other if the text of Windows is large. Returns the height.</summary>
+    private int PlaceButtons(int width, bool apply)
+    {
+        int x = 0, y = 0, height = 0;
+        foreach (var button in Buttons)
+        {
+            var size = button.GetPreferredSize(default);
+            if (x > 0 && x + size.Width > Inner(width)) (x, y) = (0, height + this.Px(8));
+            if (apply) button.Bounds = new Rectangle(new Point(this.Px(26) + x, ButtonTop(width) + y), size);
+            x += size.Width + this.Px(6);
+            height = y + size.Height;
+        }
+        return height;
+    }
 
     private int ButtonTop(int width) => this.Px(22 + 4 + 12) + TitleHeight(width) + DetailHeight(width);
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (_facts?.NextStep is null) return;
-        Next.Bounds = new Rectangle(new Point(this.Px(26), ButtonTop(Width)), Next.GetPreferredSize(default));
+        PlaceButtons(Width, true);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -262,7 +344,7 @@ internal sealed class StatusBand : Block
         double settled = _arrival.Value;
         Color back = Shown;
         g.Clear(back);
-        if (settled < 1 && _facts.NextStep is not null) Next.Invalidate();
+        if (settled < 1) foreach (var button in Buttons) button.Invalidate();
 
         int x = this.Px(26), y = this.Px(22), width = Inner(Width);
         // The word grows from 94 to 100 percent while it fades in. The sentence below stays still.
@@ -273,7 +355,7 @@ internal sealed class StatusBand : Block
         else Word(g, word.Location);
         y += TitleHeight(Width) + this.Px(4);
         TextRenderer.DrawText(g, _facts.Detail, this.Font(TextSize.Body), new Rectangle(x, y, width, Height), field.Text, Scaling.Wrapped);
-        if (_facts.Setup) return;
+        if (!_facts.HasMeter) return;
 
         var bar = Bar(Width);
         bool warning = _facts.Mood == Mood.Attention && !SystemInformation.HighContrast;
@@ -281,8 +363,8 @@ internal sealed class StatusBand : Block
             warning ? _meter.NearClipping ? Palette.WarningClip : Palette.WarningMeter : _meter.NearClipping ? Colors.NearClipping : Colors.Meter,
             field.Text, DeviceDpi / 96.0);
         var label = new Rectangle(x, bar.Bottom + this.Px(5), width, this.Font(TextSize.Supporting).Height);
-        TextRenderer.DrawText(g, $"From {_facts.Phone}", this.Font(TextSize.Supporting), label, field.Text, Scaling.Line | TextFormatFlags.EndEllipsis);
-        string note = !_facts.Connected ? "No signal" : _meter.TooLoud ? "Too loud" : "";
+        TextRenderer.DrawText(g, _facts.MeterLabel, this.Font(TextSize.Supporting), label, field.Text, Scaling.Line | TextFormatFlags.EndEllipsis);
+        string note = _facts.MeterNote.Length > 0 ? _facts.MeterNote : _meter.TooLoud ? "Too loud" : "";
         TextRenderer.DrawText(g, note, this.Font(TextSize.Supporting, _meter.TooLoud), label, field.Text, Scaling.Line | TextFormatFlags.Right);
     }
 
@@ -296,15 +378,68 @@ internal sealed class StatusBand : Block
 /// <summary>How one station on the way of the sound is drawn.</summary>
 internal enum NodeLook { Off, Flowing, Ready, Muted, Problem }
 
-/// <summary>The way of the sound: phone, connection, cable, call app.</summary>
-internal sealed class PathCard : Card
+/// <summary>The way of the sound, one station below the other.</summary>
+internal abstract class RouteCard : Card
+{
+    protected RouteCard()
+    {
+        AccessibleRole = AccessibleRole.Grouping;
+        AccessibleName = "The way of your sound";
+    }
+
+    private IEnumerable<PathRow> Rows => Controls.Cast<PathRow>();
+
+    public override int HeightFor(int width) => Rows.Sum(r => r.HeightFor(width - 2 * this.Px(16))) + 2 * this.Px(6);
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        int side = this.Px(16), y = this.Px(6);
+        foreach (var row in Rows)
+        {
+            row.SetBounds(side, y, Width - 2 * side, row.HeightFor(Width - 2 * side));
+            y = row.Bottom;
+        }
+        base.OnLayout(e);
+    }
+}
+
+/// <summary>Speaker mode: playback device, connection, phone, its speaker or headphones.</summary>
+internal sealed class SharePathCard : RouteCard
+{
+    private readonly PathRow _source = new(Glyph.Laptop), _link = new(Glyph.Wifi), _phone = new(Glyph.Phone), _output = new(Glyph.Speaker);
+
+    public SharePathCard()
+    {
+        _source.Add(ChangeSource);
+        Controls.AddRange([_source, _link, _phone, _output]);
+    }
+
+    public MicButton ChangeSource { get; } = new("&Change", ButtonLook.Soft, c => c.Card) { AccessibleName = "Change audio source" };
+
+    public void Show(SpeakerFacts facts)
+    {
+        var flow = facts.Playing ? NodeLook.Flowing : NodeLook.Off;
+        _source.Show(facts.SourceMissing || facts.Source is null ? NodeLook.Problem : flow, facts.SourceName, "Windows audio source",
+            soundLeaves: facts.Playing, first: true);
+        _link.Show(facts.Phase == SharingPhase.Reconnecting || (facts.WiFiProblem is not null && !facts.Linked) ? NodeLook.Problem : flow,
+            "Wi-Fi", facts.LinkDetail, soundArrives: facts.Playing, soundLeaves: facts.Playing);
+        _phone.Show(flow, facts.PhoneName, facts.PhoneDetail, soundArrives: facts.Playing, soundLeaves: facts.OutputWorks);
+        _output.ShowIcon(facts.Active && facts.Muted ? Glyph.SpeakerOff : facts.PhoneOutput == "headphones" ? Glyph.Headphones : Glyph.Speaker);
+        _output.Show(facts.OutputMissing ? NodeLook.Problem : facts.OutputWorks ? NodeLook.Flowing : NodeLook.Off,
+            facts.OutputName, facts.OutputDetail, soundArrives: facts.OutputWorks, last: true);
+        _source.ShowButton(ChangeSource);
+        PerformLayout();
+        Invalidate(true);
+    }
+}
+
+/// <summary>Microphone mode: phone, connection, cable, call app.</summary>
+internal sealed class PathCard : RouteCard
 {
     private readonly PathRow _phone = new(Glyph.Phone), _link = new(Glyph.Wifi), _cable = new(Glyph.Cable), _app = new(Glyph.CallApp);
 
     public PathCard()
     {
-        AccessibleRole = AccessibleRole.Grouping;
-        AccessibleName = "The way of your sound";
         _phone.Add(PairAgain);
         _cable.Add(ChangeOutput);
         _cable.Add(ChooseOutput);
@@ -330,21 +465,6 @@ internal sealed class PathCard : Card
         _cable.ShowButton(bad ? ChooseOutput : ChangeOutput);
         PerformLayout();
         Invalidate(true);
-    }
-
-    private IEnumerable<PathRow> Rows => Controls.Cast<PathRow>();
-
-    public override int HeightFor(int width) => Rows.Sum(r => r.HeightFor(width - 2 * this.Px(16))) + 2 * this.Px(6);
-
-    protected override void OnLayout(LayoutEventArgs e)
-    {
-        int side = this.Px(16), y = this.Px(6);
-        foreach (var row in Rows)
-        {
-            row.SetBounds(side, y, Width - 2 * side, row.HeightFor(Width - 2 * side));
-            y = row.Bottom;
-        }
-        base.OnLayout(e);
     }
 }
 
@@ -465,29 +585,41 @@ internal sealed class PathRow : Block
     }
 }
 
-/// <summary>Louder or softer, with a meter for what really goes to the sound output.</summary>
-internal sealed class BoostCard : Card
+/// <summary>
+/// Louder or softer, with a measured level below: the volume boost of Microphone mode and the
+/// send level of Speaker mode.
+/// </summary>
+internal sealed class LevelCard : Card
 {
-    private readonly MicButton _reset = new("&Reset", ButtonLook.Link, c => c.Card, strong: true) { AccessibleName = "Reset volume boost" };
+    private readonly MicButton _reset;
+    private readonly string _title, _right;
+    private readonly Func<int, string> _format;
     private MeterBallistics _meter = new();
-    private string _output = "";
+    private string _left = "";
     private bool _tooLoud;
 
-    public BoostCard()
+    /// <param name="usual">What Reset goes back to.</param>
+    /// <param name="format">The value as the user reads it.</param>
+    /// <param name="right">What the slider changes.</param>
+    public LevelCard(string title, string sliderName, int least, int most, int usual, Func<int, string> format, string right)
     {
+        (_title, _format, _right) = (title, format, right);
+        _reset = new MicButton("&Reset", ButtonLook.Link, c => c.Card, strong: true) { AccessibleName = "Reset " + title.ToLowerInvariant() };
+        Slider = new MicSlider { Minimum = least, Maximum = most, AccessibleName = sliderName };
         Slider.ValueChanged += (_, _) => Invalidate();
-        _reset.Click += (_, _) => Slider.Value = 0;
+        _reset.Click += (_, _) => Slider.Value = usual;
         Controls.AddRange([Slider, _reset]);
     }
 
-    public MicSlider Slider { get; } = new() { Minimum = -20, Maximum = 30, AccessibleName = "Volume boost in decibels" };
+    public MicSlider Slider { get; }
 
     public static string Decibels(int value) => value == 0 ? "0 dB" : $"{(value > 0 ? "+" : "\u2212")}{Math.Abs(value)} dB";
 
-    public void Show(MainFacts facts)
+    /// <param name="left">What the meter measures.</param>
+    public void Show(int value, string left)
     {
-        _output = facts.OutputProblem is null ? $"Sent to {facts.ShortOutput}" : "Not sent anywhere";
-        if (Slider.Value != facts.BoostDb) Slider.Value = facts.BoostDb;
+        _left = left;
+        if (Slider.Value != value) Slider.Value = value;
         Invalidate();
     }
 
@@ -519,14 +651,14 @@ internal sealed class BoostCard : Card
         int side = this.Px(16);
         var heading = new Rectangle(side, this.Px(9), _reset.Left - side - this.Px(4), this.Px(34));
         var strong = this.Font(TextSize.Body, true);
-        TextRenderer.DrawText(g, "Volume boost", strong, heading, Colors.Text, Scaling.Line | TextFormatFlags.VerticalCenter);
-        TextRenderer.DrawText(g, Decibels(Slider.Value), strong, heading, Colors.Text, Scaling.Line | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, _title, strong, heading, Colors.Text, Scaling.Line | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, _format(Slider.Value), strong, heading, Colors.Text, Scaling.Line | TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
 
         MeterDrawing.Bar(g, Bar, _meter, Color.FromArgb(56, Colors.Text), _meter.NearClipping ? Colors.Warning : Colors.Signal,
             Colors.Text, DeviceDpi / 96.0);
         var label = new Rectangle(side, Bar.Bottom + this.Px(5), Bar.Width, this.Font(TextSize.Supporting).Height);
-        TextRenderer.DrawText(g, _output, this.Font(TextSize.Supporting), label, Colors.Secondary, Scaling.Line);
-        TextRenderer.DrawText(g, _meter.TooLoud ? "Too loud. Lower the boost." : "Louder or softer, on this PC only",
+        TextRenderer.DrawText(g, _left, this.Font(TextSize.Supporting), label, Colors.Secondary, Scaling.Line);
+        TextRenderer.DrawText(g, _meter.TooLoud ? "Too loud. Lower the boost." : _right,
             this.Font(TextSize.Supporting, _meter.TooLoud), label, _meter.TooLoud ? Colors.Text : Colors.Secondary, Scaling.Line | TextFormatFlags.Right);
     }
 }
@@ -536,7 +668,7 @@ internal sealed class StepList : Block
 {
     private static readonly (string Name, string Detail)[] Steps =
     [
-        ("Virtual cable", "VB-CABLE is a separate program. Installing it may need an administrator and a restart."),
+        ("Virtual cable", "Only for Microphone mode. VB-CABLE is a separate program. Installing it may need an administrator and a restart."),
         ("Sound output", "Duovaaz sends to CABLE Input. Your call app listens to CABLE Output."),
         ("Phone", "Pair once with a QR code. It\u2019s remembered after that."),
     ];
@@ -591,10 +723,12 @@ internal sealed class ActionRow : Block
 
     public ActionRow()
     {
-        _buttons = new ButtonRow(false, Test, Change, Diagnostics, Forget);
+        _buttons = new ButtonRow(false, PairFirst, Test, Change, Diagnostics, Forget);
         Controls.Add(_buttons);
     }
 
+    /// <summary>Speaker mode needs no cable, so nobody has to install one before pairing.</summary>
+    public MicButton PairFirst { get; } = new("&Pair phone first", ButtonLook.Soft, c => c.Background);
     public MicButton Test { get; } = new("&Test microphone path", ButtonLook.Soft, c => c.Background);
     public MicButton Change { get; } = new("C&hange output", ButtonLook.Soft, c => c.Background);
     public MicButton Diagnostics { get; } = new("&Diagnostics", ButtonLook.Soft, c => c.Background);
@@ -605,13 +739,14 @@ internal sealed class ActionRow : Block
 
     public void Show(MainFacts facts)
     {
-        _buttons.SetShown(Test, !facts.Setup || facts.CanPair);
+        _buttons.SetShown(PairFirst, facts.Setup && facts.Phone is null && facts.Stage is Stage.NeedsCable or Stage.NeedsOutput);
+        _buttons.SetShown(Test, !facts.Setup || (facts.Output is not null && facts.OutputProblem is null));
         // Somebody without a virtual cable may still want to choose another output.
         _buttons.SetShown(Change, facts.Setup && facts.Stage != Stage.NeedsOutput);
         Change.Text = facts.Output is null ? "C&hoose an output" : "C&hange output";
         _buttons.SetShown(Diagnostics, !facts.Setup);
         _buttons.SetShown(Forget, facts.Phone is not null || facts.ForgetIncomplete);
-        Any = facts.Stage != Stage.NeedsOutput || facts.Phone is not null || facts.ForgetIncomplete;
+        Any = true;
         Test.Enabled = facts.CanTest;
         _reason = facts.Setup ? null : facts.WhyNoTest;
         Test.AccessibleDescription = _reason;
@@ -636,5 +771,47 @@ internal sealed class ActionRow : Block
         if (_reason is null) return;
         var area = new Rectangle(0, _buttons.Bottom + this.Px(6), Width, Height);
         TextRenderer.DrawText(e.Graphics, _reason, this.Font(TextSize.Supporting), area, Colors.Secondary, Scaling.Wrapped);
+    }
+}
+
+/// <summary>The buttons at the end in Speaker mode. Stop is always at the same place.</summary>
+internal sealed class ShareActions : Block
+{
+    private const string Note = "Your laptop can still play sound while sharing.";
+    private readonly ButtonRow _buttons;
+
+    public ShareActions()
+    {
+        AccessibleRole = AccessibleRole.Grouping;
+        AccessibleName = Note;
+        _buttons = new ButtonRow(false, Diagnostics, Stop, Forget) { Spread = true };
+        Controls.Add(_buttons);
+    }
+
+    public MicButton Diagnostics { get; } = new("&Diagnostics", ButtonLook.Soft, c => c.Background);
+    public MicButton Stop { get; } = new("&Stop sharing", ButtonLook.Destructive, c => c.Background);
+    public MicButton Forget { get; } = new("&Forget phone", ButtonLook.Destructive, c => c.Background);
+
+    public void Show(SpeakerFacts facts)
+    {
+        _buttons.SetShown(Stop, facts.Active);
+        _buttons.SetShown(Forget, !facts.Active && (facts.Phone is not null || facts.ForgetIncomplete));
+        _buttons.PerformLayout();
+    }
+
+    public override int HeightFor(int width) => _buttons.HeightFor(width) + this.Px(10) + this.TextHeight(Note, TextSize.Supporting, false, width);
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        _buttons.SetBounds(0, 0, Width, _buttons.HeightFor(Width));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        e.Graphics.Clear(Colors.Background);
+        var area = new Rectangle(0, _buttons.Bottom + this.Px(10), Width, Height);
+        TextRenderer.DrawText(e.Graphics, Note, this.Font(TextSize.Supporting), area, Colors.Secondary, Scaling.Wrapped);
     }
 }

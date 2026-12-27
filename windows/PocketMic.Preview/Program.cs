@@ -35,7 +35,8 @@ internal static partial class Program
         Note($"{theme}: {window.DeviceDpi} dpi, text size {Fonts.TextFactor:P0}, {Fonts.Get(TextSize.Status, true, 96).Name}, animations in Windows are {(Motion.Reduced ? "off" : "on")}, contrast theme {SystemInformation.HighContrast}");
         Motion.Forced = true;
         Samples.SaveAll(window, name => Save(window, Path.Combine(folder, $"{name} {theme}.png")), seconds => { now += seconds * 1000; });
-        SaveMenu(Path.Combine(folder, $"Tray menu {theme}.png"));
+        SaveMenu(Path.Combine(folder, $"Tray menu {theme}.png"), Sample(ReceiverState.Live));
+        SaveMenu(Path.Combine(folder, $"Speaker, System tray {theme}.png"), Samples.Sharing);
         if (args.Length > 2)
         {
             File.WriteAllLines(Path.Combine(folder, $"facts {theme}.txt"), Notes);
@@ -86,10 +87,10 @@ internal static partial class Program
 
     private static MainFacts Sample(ReceiverState state) => Samples.Paired with { State = state };
 
-    private static void SaveMenu(string path)
+    private static void SaveMenu(string path, WindowFacts facts)
     {
         using var menu = new TrayMenu(() => { }, () => { }, () => { });
-        menu.Show(Sample(ReceiverState.Live));
+        menu.Show(facts);
         menu.Show(20, 20);
         Application.DoEvents();
         using var image = new Bitmap(menu.Width, menu.Height);

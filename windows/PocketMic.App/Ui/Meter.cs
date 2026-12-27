@@ -14,10 +14,13 @@ internal sealed class MeterBallistics
 
     public double Level { get; private set; } = Floor;
     public double Peak { get; private set; } = Floor;
-    public bool NearClipping => Level > NearClippingDb;
+
+    /// <summary>Music is often mixed as loud as possible. Only for a voice that is a reason for a warning.</summary>
+    public bool Warns { get; init; } = true;
+    public bool NearClipping => Warns && Level > NearClippingDb;
 
     /// <summary>Stays true for 1.5 seconds, so the words "Too loud" do not flicker.</summary>
-    public bool TooLoud => _loud > 0;
+    public bool TooLoud => Warns && _loud > 0;
 
     public void Step(double db, double seconds)
     {

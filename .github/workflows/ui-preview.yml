@@ -4,7 +4,7 @@ name: Interface previews
 
 on:
   push:
-    branches: ["feature/native-ui", "fix/independent-audit"]
+    branches: ["feature/native-ui", "fix/independent-audit", "feature/speaker-mode"]
 
 permissions:
   contents: read

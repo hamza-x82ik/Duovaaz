@@ -81,7 +81,7 @@ public class SetupTests
         var first = ReceiverStatus.Describe(ReceiverState.Waiting, null, null, "No virtual cable was found.");
         Assert.Contains("Step 1", first.Title);
         Assert.Equal("No virtual cable was found.", first.Detail);
-        Assert.False(first.CanPair);
+        Assert.True(first.CanPair);                        // Speaker mode needs a phone but no output
         Assert.False(first.CanTest);
 
         var second = ReceiverStatus.Describe(ReceiverState.Waiting, null, null, null);     // the cable appeared

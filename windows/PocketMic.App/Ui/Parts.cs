@@ -169,6 +169,9 @@ internal sealed class ButtonRow : Block
 
     public Func<Palette, Color> Behind { get; init; } = c => c.Background;
 
+    /// <summary>Puts the last button at the right edge if all of them fit into one line.</summary>
+    public bool Spread { get; init; }
+
     public void SetShown(MicButton button, bool shown)
     {
         if (shown ? _hidden.Remove(button) : _hidden.Add(button)) button.Visible = shown;
@@ -197,7 +200,9 @@ internal sealed class ButtonRow : Block
             if (line.Count > 0 && line.Sum(b => b.Size.Width + gap) + size.Width > width) EndLine();
             line.Add((button, size));
         }
+        var last = line.Count > 1 && y == 0 ? line[^1] : default;
         EndLine();
+        if (Spread && apply && last.Button is not null) last.Button.Left = width - last.Size.Width;
         return Math.Max(0, y - gap);
     }
 
@@ -251,6 +256,7 @@ internal sealed record Reading(string Name, string Value, bool Fixed = false, bo
 /// <summary>Names on the left and values on the right.</summary>
 internal sealed class Readings : Block
 {
+    public Func<Palette, Color> Behind { get; init; } = c => c.Background;
     private IReadOnlyList<Reading> _rows = [];
 
     public Readings() => AccessibleRole = AccessibleRole.StaticText;
@@ -283,7 +289,7 @@ internal sealed class Readings : Block
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        e.Graphics.Clear(Colors.Background);
+        e.Graphics.Clear(Behind(Colors));
         int names = NameWidth, x = names + this.Px(14), y = 0;
         foreach (var row in _rows)
         {
