@@ -115,7 +115,7 @@ class OnDeviceTest {
             val capture = AudioCapture.open(listOf(rate), noiseSuppression = false)
             assertNotNull("microphone at $rate Hz", capture)
             val sizes = CopyOnWriteArrayList<Int>()
-            capture!!.start({ sizes += it.size }, {}, {})
+            capture!!.start({ sizes += it.size }, {}, {}, {})
             Thread.sleep(3000)
             capture.stop()
             assertTrue("the microphone was not released", capture.awaitReleased(2000))
