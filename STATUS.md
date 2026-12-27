@@ -125,7 +125,8 @@ programs are tested only on GitHub's machines for now.
 - [ ] Delay between picture and sound, measured on real devices: pending
 - [ ] Bluetooth and wired headphones, a real call, a real sleep of the PC: pending
 
-Results from GitHub Actions on 27 December 2026 for commit `29261e1`, all from its first run:
+Results from GitHub Actions on 27 December 2026 for commit `b004693`. The apps are those of `29261e1`, after it only
+tests and documents changed. Five faults in the tests themselves were corrected on the way, without loosening a limit:
 
 | What | Result |
 |---|---|
@@ -133,9 +134,9 @@ Results from GitHub Actions on 27 December 2026 for commit `29261e1`, all from i
 | Phone core, phone screens on a computer | 120 of 120 and 40 of 40 pass |
 | Android 13 emulator, Speaker mode | 20 of 20 pass: consent, Mute, lost headphones (made up), a real call of the emulator, lock screen, restart, no microphone |
 | Android 13 emulator, microphone and update | 51 of 51 and 4 of 4 pass |
-| End-to-end, PC code to phone code | 7 of 7 scenarios pass, and 6 of 6 for the microphone (simulated sound) |
-| 15 minutes without a break (at `4348eb1`, the tested code has not changed since) | No gap, no growing delay or memory, also with a wrong clock (simulated) |
-| Delay of the software alone | About 120 ms, 40 ms of it from the pretend loudspeaker (simulated). **Says nothing about real devices** |
+| End-to-end, PC code to phone code | 7 of 7 scenarios pass, and 6 of 6 for the microphone, in 5 of 5 repeated runs (simulated sound) |
+| 15 minutes without a break | No gap, no growing delay or memory, also with a wrong clock (simulated) |
+| Delay of the software alone | About 115 ms, 40 ms of it from the pretend loudspeaker (simulated). **Says nothing about real devices** |
 
 ## Next exact action
 
