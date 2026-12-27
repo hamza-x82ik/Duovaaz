@@ -61,6 +61,7 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     private var state by mutableStateOf(MicService.state.value)
     private var muted by mutableStateOf(MicService.muted.value)
     private var silenced by mutableStateOf(MicService.silenced.value)
+    private var unproven by mutableStateOf(MicService.unproven.value)
     private var released by mutableStateOf(MicService.released.value)
 
     /** True as soon as the microphone has really delivered sound in this session. */
@@ -76,6 +77,7 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
         scope.launch { MicService.state.collect { state = it; if (it is SessionState.Stopped) microphoneOn = false } }
         scope.launch { MicService.muted.collect { muted = it } }
         scope.launch { MicService.silenced.collect { silenced = it } }
+        scope.launch { MicService.unproven.collect { unproven = it } }
         scope.launch { MicService.levelDb.collect { if (it > NO_SOUND && state !is SessionState.Stopped) microphoneOn = true } }
         scope.launch { MicService.released.collect { released = it } }
     }
@@ -126,7 +128,7 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     override fun level() = MicService.levelDb.value
 
     override val facts get() = homeFacts(
-        state, muted, silenced, microphoneOn, released, stored?.name.orEmpty(), bluetooth, gainDb, warning(), canStart = !microphoneBlocked,
+        state, muted, silenced, microphoneOn, released, stored?.name.orEmpty(), bluetooth, gainDb, warning(), canStart = !microphoneBlocked, unproven = unproven,
     )
 
     private fun warning() = returns.let {                    // read again after every return to the app

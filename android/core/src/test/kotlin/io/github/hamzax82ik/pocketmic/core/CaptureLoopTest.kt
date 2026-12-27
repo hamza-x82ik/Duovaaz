@@ -3,6 +3,7 @@ package io.github.hamzax82ik.pocketmic.core
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,7 @@ import org.junit.Test
 class CaptureLoopTest {
     private val frames = CopyOnWriteArrayList<ShortArray>()
     private val failures = AtomicInteger()
+    private val reports = AtomicInteger()
 
     /** Delivers sound until told otherwise. */
     private class FakeRecorder(private val readMs: Long = 1) : Recorder {
@@ -22,6 +24,10 @@ class CaptureLoopTest {
         @Volatile var broken = false
         @Volatile var hang = false
         @Volatile var ignoreStop = false
+
+        /** What the device can prove. Null: it has no buffer in which old sound could wait. */
+        @Volatile var proof: () -> Long? = { null }
+        override fun recordedSince() = proof()
         val letGo = CountDownLatch(1)
         val starts = AtomicInteger()
 
@@ -145,17 +151,24 @@ class CaptureLoopTest {
     private fun CaptureLoop.beginRefusing(tooOld: () -> Boolean) = start(
         onFrame = { frames += it; FrameNote.current()!!.tooOld = tooOld() },
         onFailed = { failures.incrementAndGet() },
+        onUnproven = { reports.incrementAndGet() },
     )
 
     @Test
-    fun `sound of unknown age makes the recording start again`() {
-        val recorder = FakeRecorder()
-        val loop = CaptureLoop(recorder, 48000, { null }).also { it.beginRefusing { recorder.starts.get() == 1 } }
-        until("the new start") { recorder.starts.get() == 2 }
+    fun `sound of unknown age is reported once for each unmute, and the recording goes on`() {
+        val recorder = FakeRecorder().apply { proof = { 5 } }
+        val refuse = AtomicBoolean(true)
+        val loop = CaptureLoop(recorder, 48000, { null }).also { it.beginRefusing { refuse.get() } }
+        until("the report") { reports.get() == 1 }
         val count = frames.size
-        until("sound") { frames.size > count + 50 }
-        Thread.sleep(250)
-        assertEquals("once is enough", 2, recorder.starts.get())
+        until("more frames") { frames.size > count + 50 }
+        Thread.sleep(1200)
+        assertEquals("once is enough", 1, reports.get())
+        refuse.set(false)                                  // muted, or proven after all
+        Thread.sleep(50)
+        refuse.set(true)                                   // the next Unmute
+        until("the second report") { reports.get() == 2 }
+        assertEquals("a new start proves nothing", 1, recorder.starts.get())
         assertEquals("the microphone was not given back in between", 0, recorder.releases.get())
         loop.stopQuickly()
         assertTrue(loop.awaitReleased(1000))
@@ -164,29 +177,34 @@ class CaptureLoopTest {
     }
 
     @Test
-    fun `sound that is never proven ends in an honest failure`() {
-        val recorder = FakeRecorder()
-        val loop = CaptureLoop(recorder, 48000, { null }, retryDelayMs = 1).also { it.beginRefusing { true } }
-        until("the failure") { failures.get() == 1 }
-        assertEquals("the first start and three more", 4, recorder.starts.get())
+    fun `old sound whose proofs get newer is only late and is not reported`() {
+        val recorder = FakeRecorder().apply { proof = { System.nanoTime() - 5_000_000_000 } }
+        val loop = CaptureLoop(recorder, 48000, { null }).also { it.beginRefusing { true } }
+        Thread.sleep(1500)
+        assertTrue(frames.size > 50)
+        assertEquals(0, reports.get())
+        loop.stopQuickly()
         assertTrue(loop.awaitReleased(1000))
-        assertEquals(1, recorder.releases.get())
     }
 
     @Test
-    fun `stop during a new start releases the microphone`() {
-        repeat(20) { round ->
-            val recorder = FakeRecorder()
+    fun `stop around the report releases the microphone`() {
+        val loops = List(20) { round ->
+            val recorder = FakeRecorder().apply { proof = { 5 } }
             val loop = CaptureLoop(recorder, 48000, { null }).also { it.beginRefusing { true } }
-            until("the first frame") { recorder.starts.get() == 1 && recorder.reading.count == 0L }
-            Thread.sleep(140L + round)                     // around the 150 ms after which it starts again
+            until("the first frame") { recorder.reading.count == 0L }
+            Triple(recorder, loop, System.nanoTime() + (990L + round) * 1_000_000)
+        }
+        for ((recorder, loop, end) in loops) {
+            while (System.nanoTime() < end) Thread.sleep(1)
             loop.stopQuickly()
             assertTrue(loop.awaitReleased(1000))
-            val starts = recorder.starts.get()
-            Thread.sleep(5)
-            assertEquals(starts, recorder.starts.get())
+            assertEquals(1, recorder.starts.get())
             assertEquals(1, recorder.releases.get())
         }
+        val count = reports.get()
+        Thread.sleep(100)
+        assertEquals("a report after Stop", count, reports.get())
     }
 
     @Test

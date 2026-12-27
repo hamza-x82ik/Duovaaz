@@ -53,10 +53,11 @@ data class HomeFacts(
  * @param microphoneOn the service has opened the microphone.
  * @param microphoneReleased Android has given the microphone back, reported by the service. Until then
  *   no sound is sent anymore, but the screen does not claim that the microphone is off.
+ * @param unproven the app muted by itself, because the phone does not tell how old its sound is.
  */
 fun homeFacts(
     state: SessionState, muted: Boolean, silenced: Boolean, microphoneOn: Boolean, microphoneReleased: Boolean,
-    laptop: String, bluetooth: Boolean, gainDb: Int, warning: Warning?, canStart: Boolean,
+    laptop: String, bluetooth: Boolean, gainDb: Int, warning: Warning?, canStart: Boolean, unproven: Boolean = false,
 ): HomeFacts {
     val isMuted = muted || state is SessionState.Muted
     val sessionButtons = if (isMuted) Buttons.Unmute else Buttons.Mute
@@ -82,6 +83,10 @@ fun homeFacts(
             silenced -> facts(
                 Tone.Attention, "Interrupted", "Another app is using the mic. It returns when that app lets go.", sessionButtons,
                 NodeLook.Problem to "Busy", NodeLook.Ready to "Connected", NodeLook.Off to "No voice sent", stillMuted = isMuted,
+            )
+            muted && unproven -> facts(
+                Tone.Attention, "Muted", "This phone can\u2019t tell if the sound is new, so none is sent. Tap Unmute to try again.", sessionButtons,
+                NodeLook.Muted to "Muted", NodeLook.Ready to "Connected", NodeLook.Off to "No voice sent",
             )
             isMuted -> facts(
                 Tone.Muted, "Muted", "No voice being sent. The mic stays ready until you tap Stop.", sessionButtons,

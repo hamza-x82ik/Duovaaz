@@ -42,6 +42,7 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     var state: SessionState by mutableStateOf(SessionState.Stopped(null))
     var muted by mutableStateOf(false)
     var silenced by mutableStateOf(false)
+    var unproven by mutableStateOf(false)
     var microphoneOn by mutableStateOf(false)
     var released by mutableStateOf(true)
     var warning by mutableStateOf<Warning?>(null)
@@ -53,7 +54,7 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     var instead by mutableStateOf<HomeFacts?>(null)
 
     override val facts get() = instead
-        ?: homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart)
+        ?: homeFacts(state, muted, silenced, microphoneOn, released, laptop.orEmpty(), bluetooth, gainDb, warning, canStart, unproven)
     override val inSession get() = state !is SessionState.Stopped
     override fun level() = sampleLevel() + gainDb
 
@@ -74,11 +75,12 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
         }
     }
     fun connected() { state = if (muted) SessionState.Muted("HP ZBook") else SessionState.Live("HP ZBook") }
-    override fun mute() { muted = true; if (state is SessionState.Live) connected() }
-    override fun unmute() { muted = false; if (state is SessionState.Muted) connected() }
+    override fun mute() { unproven = false; muted = true; if (state is SessionState.Live) connected() }
+    override fun unmute() { unproven = false; muted = false; if (state is SessionState.Muted) connected() }
     override fun stop() = end(SessionState.Stopped(null))
     fun end(how: SessionState.Stopped) {
         state = how
+        unproven = false
         muted = false
         silenced = false
         microphoneOn = false

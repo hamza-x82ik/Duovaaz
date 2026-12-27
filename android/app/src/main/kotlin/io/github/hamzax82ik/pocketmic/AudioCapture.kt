@@ -17,7 +17,9 @@ import io.github.hamzax82ik.pocketmic.core.SoundBuffer
 /** What [MicService] needs from a microphone. Tests use a pretend one that never records anything. */
 interface Microphone {
     val sampleRate: Int
-    fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit)
+
+    /** @param onUnproven the phone does not tell how old its sound is, so none of it is sent. */
+    fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit)
 
     /** Never blocks. No frame is delivered anymore. The microphone is released in the background. */
     fun stop()
@@ -39,9 +41,9 @@ class AudioCapture private constructor(
         AndroidRecorder(first), sampleRate, reopen = { create(sampleRate, noiseSuppression)?.let(::AndroidRecorder) },
     )
 
-    override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit) {
+    override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit) {
         this.onSilenced = onSilenced
-        loop.start({ Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }, onFrame, onFailed)
+        loop.start({ Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }, onFrame, onFailed, onUnproven)
     }
 
     override fun stop() = loop.stop()

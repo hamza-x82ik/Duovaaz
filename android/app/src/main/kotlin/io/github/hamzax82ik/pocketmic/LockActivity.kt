@@ -89,9 +89,10 @@ class LockActivity : ComponentActivity() {
             val state by MicService.state.collectAsState()
             val muted by MicService.muted.collectAsState()
             val silenced by MicService.silenced.collectAsState()
+            val unproven by MicService.unproven.collectAsState()
             PocketMicTheme(dark = true, reducedMotion = !ValueAnimator.areAnimatorsEnabled()) {
                 LockPage(
-                    sessionCard(state, muted, silenced, laptop, hideLaptop), clock(), date(),
+                    sessionCard(state, muted, silenced, laptop, hideLaptop, unproven), clock(), date(),
                     painterResource(if (muted) R.drawable.ic_stat_pocketmic_muted else R.drawable.ic_stat_pocketmic),
                     WindowInsets.safeDrawing,
                     onMute = { MicService.setMuted(this, true) },

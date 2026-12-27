@@ -159,6 +159,12 @@ class OnDeviceTest {
             laptop.cutConnection()
             until(15, "reconnect") { laptop.hellos.size == 2 }
             assertTrue("mute state after reconnect", laptop.hellos[1].muted)
+            // Android's own recorder has to prove here that its sound is new.
+            until(15, "muted again") { MicService.state.value is SessionState.Muted }
+            assertEquals("audio after the reconnection", muted, audioFrames())
+            MicService.setMuted(context, false)
+            until(10, "audio after unmuting") { audioFrames() > muted + 100 }
+            assertFalse("the emulator does not tell how old its sound is", MicService.unproven.value)
 
             MicService.stop(context)
             until(5, "stopped") { MicService.state.value is SessionState.Stopped }

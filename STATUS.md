@@ -25,8 +25,9 @@ lock screen and a new card in the notification. Its pictures, tests and open poi
 An independent audit of `feature/native-ui` at `ab9f324` asked for changes. The corrections are on the branch
 `fix/independent-audit`: no sound from the muted time after Unmute, buttons of an old session do nothing,
 "Mic off" follows Android, stricter sound rules, less loss at the start, and Unmute stays in one line. The auditor's
-second look accepted all but one: muted sound that reached the app very late could still be sent. That is corrected
-too, and waits for a last look. Nothing is merged.
+second look accepted all but one: muted sound that reached the app very late could still be sent. The third look found
+one last way for that: if another app records too, a new start of the recording does not keep old sound out. Now only
+the phone's own recording time counts, and without it the app stays muted and says so. That waits for a focused check. Nothing is merged.
 
 Results from GitHub Actions on 27 December 2026 for commit `dda61d7` of `fix/independent-audit`:
 

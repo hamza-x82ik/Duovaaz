@@ -6,7 +6,6 @@ import kotlin.concurrent.thread
 
 /** A microphone that is ready to record. The app implements it with Android's AudioRecord. */
 interface Recorder {
-    /** Can be called again after [stop]. Then nothing that was recorded before may come out anymore. */
     fun start()
 
     /** Waits for samples and returns how many there are, or a negative number after an error. */
@@ -31,8 +30,8 @@ interface Recorder {
  * Android, so all of this can be tested on a PC.
  *
  * A read can take long. So each frame gets a [FrameNote] that says how old its sound may be. If the
- * session goes on refusing the frames as too old, the device cannot prove their age. Then the
- * recording starts again, because nothing is older than its start.
+ * session goes on refusing the frames as too old and no newer proof arrives, the device cannot tell
+ * their age. The loop reports that once and goes on. A new start would not help, see [BufferReader].
  */
 class CaptureLoop(
     private var recorder: Recorder,
@@ -45,7 +44,8 @@ class CaptureLoop(
     private val stopping = CountDownLatch(1)
     private val released = CountDownLatch(1)
 
-    fun start(onThreadStart: () -> Unit = {}, onFrame: (ShortArray) -> Unit, onFailed: () -> Unit) {
+    /** @param onUnproven the user is not muted, but no sound can be sent, because nobody knows how old it is. */
+    fun start(onThreadStart: () -> Unit = {}, onFrame: (ShortArray) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit = {}) {
         synchronized(this) {
             if (!running) return
             started = true
@@ -53,7 +53,7 @@ class CaptureLoop(
         thread(name = "pocketmic-capture", isDaemon = true) {
             try {
                 onThreadStart()
-                record(onFrame)
+                record(onFrame, onUnproven)
             } finally {
                 released.countDown()
             }
@@ -61,12 +61,12 @@ class CaptureLoop(
         }
     }
 
-    private fun record(onFrame: (ShortArray) -> Unit) {
+    private fun record(onFrame: (ShortArray) -> Unit, onUnproven: () -> Unit) {
         var attempts = 0
         while (true) {
             val begin = System.nanoTime()
             try {
-                readUntilError(onFrame)
+                readUntilError(onFrame, onUnproven)
             } finally {
                 synchronized(this) { recorder }.release()
             }
@@ -81,33 +81,33 @@ class CaptureLoop(
         }
     }
 
-    private fun readUntilError(onFrame: (ShortArray) -> Unit) {
+    private fun readUntilError(onFrame: (ShortArray) -> Unit, onUnproven: () -> Unit) {
         try {
             var tooOld = false
-            fun assembler() = FrameAssembler(sampleRate / 100) {
+            val assembler = FrameAssembler(sampleRate / 100) {
                 if (running) onFrame(it)
                 tooOld = FrameNote.current()?.tooOld == true
             }
             if (running) recorder.start()
-            var assembler = assembler()
             val buffer = ShortArray(sampleRate / 100)
-            var lastGood = System.nanoTime()
-            var newStarts = 0
+            var proof = System.nanoTime()
+            var hopefulAt = proof                          // the last time that all was well, or that a newer proof came
+            var reported = false
             while (running) {
                 val asked = System.nanoTime()
                 val count = recorder.read(buffer)
                 if (count < 0) return
-                if (running) assembler.add(buffer, count, recorder.recordedSince() ?: asked)
-                if (!tooOld) {
-                    lastGood = System.nanoTime()
-                    newStarts = 0
-                } else if (System.nanoTime() - lastGood > PATIENCE_NS) {
-                    if (++newStarts > MAX_NEW_STARTS) return
-                    recorder.stop()
-                    if (running) recorder.start()
-                    assembler = assembler()                // forgets a frame that was only half full
-                    lastGood = System.nanoTime()
+                val since = recorder.recordedSince() ?: asked
+                if (running) assembler.add(buffer, count, since)
+                if (!tooOld || since != proof) {
+                    // Sound that takes long is refused at first, but its proofs get newer. That is no reason to give up.
+                    hopefulAt = System.nanoTime()
+                    if (!tooOld) reported = false
+                } else if (!reported && System.nanoTime() - hopefulAt > PATIENCE_NS) {
+                    reported = true
+                    if (running) onUnproven()
                 }
+                proof = since
             }
         } catch (_: IllegalStateException) {
             // The recorder could not start or was taken away. The caller decides what to do.
@@ -140,10 +140,10 @@ class CaptureLoop(
     fun awaitReleased(ms: Long): Boolean = released.await(ms, TimeUnit.MILLISECONDS)
 
     private companion object {
-        /** Sound from before the Unmute arrives first, that is normal. This only decides when to give up waiting. */
-        const val PATIENCE_NS = 150_000_000L
-
-        /** If that does not help either, the user has to hear about it instead of seeing "Live" without sound. */
-        const val MAX_NEW_STARTS = 3
+        /**
+         * When the user hears about it instead of seeing "Live" without sound. It decides nothing about
+         * the sound: that is refused before and after, for as long as there is no proof.
+         */
+        const val PATIENCE_NS = 1_000_000_000L
     }
 }

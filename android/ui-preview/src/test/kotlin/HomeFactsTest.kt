@@ -38,6 +38,23 @@ class HomeFactsTest {
     }
 
     @Test
+    fun aMuteByTheAppSaysWhyAndOffersUnmute() {
+        // Mute is set at once, the session reports it a moment later.
+        for (state in listOf(SessionState.Live("HP"), SessionState.Muted("HP"))) {
+            val shown = homeFacts(
+                state, muted = true, silenced = false, microphoneOn = true, microphoneReleased = true, laptop = "HP",
+                bluetooth = false, gainDb = 0, warning = null, canStart = true, unproven = true,
+            )
+            assertEquals("Muted", shown.word)
+            assertEquals(Tone.Attention, shown.tone)
+            assertTrue("none is sent" in shown.sentence && "Unmute" in shown.sentence)
+            assertEquals(Buttons.Unmute, shown.buttons)
+            assertTrue(shown.crossedOut)
+            assertFalse(shown.metering || shown.stations.any { it.look == NodeLook.Flowing || it.soundArrives })
+        }
+    }
+
+    @Test
     fun onlyLiveLooksLive() {
         for (state in sessionStates + SessionState.Stopped(null) + SessionState.Stopped("x", "gave_up")) {
             val shown = facts(state)

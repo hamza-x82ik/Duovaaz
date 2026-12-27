@@ -15,11 +15,13 @@ data class SessionCard(
 /**
  * @param laptop the name of the paired laptop, or empty as long as it is not known.
  * @param hideLaptop for a locked phone whose owner does not want details on the lock screen.
+ * @param unproven the app muted by itself, because the phone does not tell how old its sound is.
  */
-fun sessionCard(state: SessionState, muted: Boolean, silenced: Boolean, laptop: String, hideLaptop: Boolean = false): SessionCard {
+fun sessionCard(state: SessionState, muted: Boolean, silenced: Boolean, laptop: String, hideLaptop: Boolean = false, unproven: Boolean = false): SessionCard {
     val (title, text) = when (state) {
         is SessionState.Live, is SessionState.Muted -> when {
             silenced -> "Interrupted" to "Another app is using the mic"
+            muted && unproven -> "Muted" to "Can\u2019t tell if sound is new. Try Unmute."
             muted || state is SessionState.Muted -> "Muted" to "No voice being sent. Mic still ready."
             else -> "Mic is live" to "Sending to ${if (hideLaptop) "your laptop" else (state as SessionState.Live).receiverName}"
         }

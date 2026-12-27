@@ -105,8 +105,9 @@ class MicService : Service() {
     }
 
     /** Counts from the first moment on. While the microphone is still opening, [proceed] picks it up. */
-    private fun setMuted(muted: Boolean) {
+    private fun setMuted(muted: Boolean, unproven: Boolean = false) {
         val run = current ?: return
+        mutableUnproven.value = unproven
         mutableMuted.value = muted
         run.session?.setMuted(muted)
         updateNotification()
@@ -205,6 +206,12 @@ class MicService : Service() {
                 run.report { mutableSilenced.value = silenced }
                 main.post { if (current === run) updateNotification() }
             },
+            onUnproven = {
+                main.post {
+                    // Really muted, so that the laptop knows it too. The user can try again with Unmute.
+                    if (current === run && !mutableMuted.value) setMuted(true, unproven = true)
+                }
+            },
             onFailed = {
                 main.post {
                     if (current === run) finish(SessionState.Stopped(
@@ -239,6 +246,7 @@ class MicService : Service() {
         releaseLocks()
         mutableLevel.value = -100f
         mutableSilenced.value = false
+        mutableUnproven.value = false
         mutableMuted.value = false                         // every Start begins unmuted
         mutableState.value = end
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -341,7 +349,7 @@ class MicService : Service() {
             .addAction(action(R.drawable.ic_stop, getString(R.string.stop), stop))
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
 
-        fun card(hideLaptop: Boolean) = sessionCard(mutableState.value, muted, mutableSilenced.value, laptopName, hideLaptop)
+        fun card(hideLaptop: Boolean) = sessionCard(mutableState.value, muted, mutableSilenced.value, laptopName, hideLaptop, mutableUnproven.value)
 
         // Android picks one of the two. If the user hides details on the lock screen, it shows the
         // second one there. That one has the buttons but does not name the laptop.
@@ -411,6 +419,7 @@ class MicService : Service() {
         /** What the user wants. The screen, the notification and the session all follow this one value. */
         private val mutableMuted = MutableStateFlow(false)
         private val mutableSilenced = MutableStateFlow(false)
+        private val mutableUnproven = MutableStateFlow(false)
         private val mutableGain = MutableStateFlow(0f)
         @Volatile private var active: MicSession? = null
 
@@ -451,6 +460,9 @@ class MicService : Service() {
 
         /** True while Android gives us silence, usually because of a phone call. */
         val silenced: StateFlow<Boolean> = mutableSilenced.asStateFlow()
+
+        /** True after the app had to mute, because the phone does not tell how old its sound is. */
+        val unproven: StateFlow<Boolean> = mutableUnproven.asStateFlow()
         val stats: SessionStats? get() = active?.stats
 
         fun setGain(db: Float) { mutableGain.value = db }

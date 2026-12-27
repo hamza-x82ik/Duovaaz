@@ -33,6 +33,18 @@ class SessionCardTest {
     }
 
     @Test
+    fun aMuteByTheAppSaysWhyAndHowToGoOn() {
+        for (state in listOf(live, SessionState.Muted("HP ZBook"))) {
+            val card = sessionCard(state, muted = true, silenced = false, laptop = "HP ZBook", unproven = true)
+            assertEquals("Muted", card.title)
+            assertTrue("Try Unmute" in card.text)
+            assertTrue(card.muted)
+        }
+        // After Unmute the reason is over.
+        assertEquals("Mic is live", sessionCard(live, muted = false, silenced = false, laptop = "HP ZBook", unproven = true).title)
+    }
+
+    @Test
     fun theLaptopIsNeverNamedIfDetailsAreHidden() {
         for (state in listOf(SessionState.Connecting, live, SessionState.Muted("HP ZBook"), lost)) for (muted in listOf(false, true)) {
             val card = sessionCard(state, muted, false, "HP ZBook", hideLaptop = true)
