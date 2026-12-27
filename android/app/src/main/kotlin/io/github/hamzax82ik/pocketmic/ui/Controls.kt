@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.flow.collectLatest
@@ -525,7 +526,9 @@ fun BalancedText(text: String, style: TextStyle, color: Color, modifier: Modifie
             fun lines(width: Int) = measurer.measure(text, style, constraints = Constraints(maxWidth = width)).lineCount
             var wide = constraints.maxWidth
             val wanted = lines(wide)
-            var narrow = wide / 2
+            // Never narrower than the longest word. It would be broken, for example in front of its full stop.
+            val longestWord = ceil(measurer.measure(text, style).multiParagraph.minIntrinsicWidth).toInt()
+            var narrow = maxOf(wide / 2, longestWord)
             while (wanted > 1 && wide - narrow > 4) {
                 val middle = (wide + narrow) / 2
                 if (lines(middle) > wanted) narrow = middle else wide = middle

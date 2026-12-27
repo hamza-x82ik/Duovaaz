@@ -55,10 +55,9 @@ public sealed class SpeakerServerTests : IAsyncLifetime
         Assert.True(condition(), "timed out");
     }
 
-    private async Task<Phone> Hello(string kind = "credential", string? value = null, string? mode = "speaker", int version = 2, int? port = null, string? resume = null, int receiveBuffer = 1 << 20)
+    private async Task<Phone> Hello(string kind = "credential", string? value = null, string? mode = "speaker", int version = 2, int? port = null, string? resume = null, int receiveBuffer = 0, bool blocking = false)
     {
-        // Room for seconds of sound: a test that does not read for a moment must not slow down the sender.
-        var phone = await Phone.OpenAsync(port ?? _tcp.Port, _identity.Fingerprint, receiveBuffer);
+        var phone = await Phone.OpenAsync(port ?? _tcp.Port, _identity.Fingerprint, receiveBuffer, blocking);
         phone.SpeakerMode = true;
         var hello = new HelloMessage(version, "p", "Test phone", new AuthInfo(kind, value ?? _credential), "pcm16", 48000, 1, 10, false)
             { Mode = mode, Resume = resume };
@@ -66,9 +65,9 @@ public sealed class SpeakerServerTests : IAsyncLifetime
         return phone;
     }
 
-    private async Task<Phone> Connect(string? resume = null, int receiveBuffer = 1 << 20)
+    private async Task<Phone> Connect(string? resume = null, int receiveBuffer = 0, bool blocking = false)
     {
-        var phone = await Hello(resume: resume, receiveBuffer: receiveBuffer);
+        var phone = await Hello(resume: resume, receiveBuffer: receiveBuffer, blocking: blocking);
         var ready = await phone.Expect(MessageType.Ready, MessageJson.Default.SpeakerReadyMessage);
         Assert.Equal((2, "speaker"), (ready.Version, ready.Mode));
         await Until(() => _sharing.Status.PhoneReachable);
@@ -79,21 +78,31 @@ public sealed class SpeakerServerTests : IAsyncLifetime
     [Fact]
     public async Task Busy_shared_threads_do_not_delay_the_sound()
     {
-        await using var phone = await Connect();
+        await using var phone = await Connect(blocking: true);
         await Share(phone);
         ThreadPool.GetMinThreads(out int workers, out _);
         using var release = new ManualResetEventSlim();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var heard = new List<(uint Sequence, long Ms)>();
+        var listening = new Thread(() =>
+        {
+            try
+            {
+                for (int i = 0; i < 50; i++)
+                    heard.Add((SoundHeader.Parse(phone.Next().GetAwaiter().GetResult().Payload.Span, 960, out var _).Sequence, clock.ElapsedMilliseconds));
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException) { }   // too few frames fail below
+        }) { IsBackground = true };
+        listening.Start();
         try
         {
             for (int i = 0; i < workers * 4; i++) ThreadPool.UnsafeQueueUserWorkItem(_ => release.Wait(5000), null);
-            Thread.Sleep(600);                                 // on purpose without await: nothing shared may be needed
+            // On purpose without await: nothing shared may be needed while these threads are busy.
+            Assert.True(listening.Join(3000), "the sound stopped while the shared threads were busy");
         }
         finally { release.Set(); }
-        for (uint i = 0; i < 50; i++)
-        {
-            var frame = await phone.Next();
-            Assert.Equal(i, SoundHeader.Parse(frame.Payload.Span, 960, out var _).Sequence);
-        }
+        string arrived = string.Join(" ", heard.Select(h => $"{h.Sequence}@{h.Ms}"));
+        Assert.True(heard.Select(h => (int)h.Sequence).SequenceEqual(Enumerable.Range(0, 50)), arrived);
         Assert.Equal(0, _sharing.Status.Numbers.Dropped);
     }
 

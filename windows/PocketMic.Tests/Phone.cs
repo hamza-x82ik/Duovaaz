@@ -8,11 +8,11 @@ using Xunit;
 namespace PocketMic.Tests;
 
 /// <summary>A minimal phone. It pins the certificate like the real app.</summary>
-internal sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
+internal sealed class Phone(TcpClient tcp, SslStream tls, bool blocking = false) : IAsyncDisposable
 {
-    private readonly FrameReader _reader = new(tls);
+    private readonly FrameReader _reader = new(blocking ? new BlockingReads(tls) : tls);
 
-    public static async Task<Phone> OpenAsync(int port, byte[] fingerprint, int receiveBuffer = 0)
+    public static async Task<Phone> OpenAsync(int port, byte[] fingerprint, int receiveBuffer = 0, bool blocking = false)
     {
         var tcp = new TcpClient { NoDelay = true };
         if (receiveBuffer > 0) tcp.ReceiveBufferSize = receiveBuffer;
@@ -20,7 +20,7 @@ internal sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
         var tls = new SslStream(tcp.GetStream(), false,
             (_, cert, _, _) => SHA256.HashData(cert!.GetRawCertData()).SequenceEqual(fingerprint));
         await tls.AuthenticateAsClientAsync("pocketmic");
-        return new Phone(tcp, tls);
+        return new Phone(tcp, tls, blocking);
     }
 
     /// <summary>Accepts the messages of protocol/v2.md.</summary>
@@ -63,4 +63,23 @@ internal sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
         await tls.DisposeAsync();
         tcp.Dispose();
     }
+}
+
+/// <summary>
+/// Reads on the thread that asks, and never needs one of the shared threads. A real phone keeps reading
+/// too, however busy the laptop is.
+/// </summary>
+internal sealed class BlockingReads(Stream inner) : Stream
+{
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(inner.Read(buffer.Span));
+    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
