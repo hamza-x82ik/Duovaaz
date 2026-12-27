@@ -108,7 +108,14 @@ public sealed class StorageTests : IDisposable
         Task<string?> pairing;
         using (Block(DeviceFile))
         {
-            pairing = Task.Run(() => store.Pair("p", "Phone"));
+            // On a busy computer a task can start late. Forget before the pairing would be another case.
+            var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            pairing = Task.Run(() =>
+            {
+                begun.SetResult();
+                return store.Pair("p", "Phone");
+            });
+            await begun.Task;
             await Task.Delay(150, TestContext.Current.CancellationToken);
             Assert.False(pairing.IsCompleted);             // the write waits for the blocked file
             store.Revoke();                                // returns at once
