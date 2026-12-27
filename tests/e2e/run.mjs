@@ -66,7 +66,8 @@ const results = await Promise.all([
   scenario("44.1 kHz stream", 18766, { rate: 44100, verify: ({ rows, events }) => describe(checkStream(rows, events)) }),
   scenario("16 kHz stream (Bluetooth quality)", 18767, { rate: 16000, verify: ({ rows, events }) => describe(checkStream(rows, events)) }),
   scenario("mute and unmute", 18768, {
-    extra: ["--mute-at", "8", "--unmute-at", "16"],
+    // Counted from the start of the program. On a busy machine it took up to 3.6 s until the connection stood.
+    extra: ["--mute-at", "11", "--unmute-at", "19"],
     verify: ({ rows, events, sender }) => {
       const result = checkMute(rows, events);
       // The rows prove that the laptop knew it. The phone has to say it at the right time too.
