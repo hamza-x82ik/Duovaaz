@@ -58,7 +58,7 @@ notifications-off NotificationsOffTest 1
 locked-without-notifications LockPageWithoutNotificationsTest 1
 locked LockPageTest 13
 locked NotificationCardTest 7
-speaker SpeakerModeTest 12
+speaker SpeakerModeTest 14
 speaker-call SpeakerCallTest 1
 speaker-leave SpeakerRestartTest 1
 speaker-back SpeakerRestartTest 1

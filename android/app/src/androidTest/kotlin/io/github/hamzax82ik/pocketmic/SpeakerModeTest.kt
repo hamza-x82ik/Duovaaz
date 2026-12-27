@@ -219,6 +219,31 @@ class SpeakerModeTest : SpeakerOnDevice() {
         assertEquals("nothing may start again by itself", SpeakerPhase.IDLE, phase)
     }
 
+    /** For a call, Android first takes the output away and only then says that the phone is ringing. */
+    @Test
+    fun aCallIsNamedEvenIfAndroidReportsItLate() {
+        val output = Speaker.output(context)
+        val real = output.mode
+        val ringing = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+            .setOnAudioFocusChangeListener { }.build()
+        try {
+            output.mode = { AudioManager.MODE_NORMAL }
+            open()
+            play()
+            onMain { audio.requestAudioFocus(ringing) }
+            until("the pause") { phase == SpeakerPhase.PAUSED }
+            output.mode = { AudioManager.MODE_RINGTONE }
+            until("the call") { Speaker.status.value.interruption == Interruption.CALL && sharing.state == "call" }
+            assertSilent("during the call")
+            onMain { audio.abandonAudioFocusRequest(ringing) }
+            untilPlaying()
+        } finally {
+            onMain { audio.abandonAudioFocusRequest(ringing) }
+            output.mode = real
+        }
+    }
+
     @Test
     fun theVolumeIsThatOfThePhone() {
         val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -243,6 +268,20 @@ class SpeakerModeTest : SpeakerOnDevice() {
         play()
         context.stopService(Intent(context, SpeakerService::class.java))
         assertOver()
+    }
+
+    /** The app hears of a change after Android has ended the service, but before the service knows it. */
+    @Test
+    fun aLateChangeDoesNotBringTheNotificationBack() {
+        open()
+        play()
+        onMain {
+            Speaker.setMuted(context, true)
+            context.stopService(Intent(context, SpeakerService::class.java))
+        }
+        assertOver()
+        Thread.sleep(500)
+        assertEquals("notifications", 0, notifications.activeNotifications.size)
     }
 
     @Test

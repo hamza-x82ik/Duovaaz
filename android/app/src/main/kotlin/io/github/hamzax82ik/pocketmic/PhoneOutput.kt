@@ -231,7 +231,10 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
         }
     }
 
-    private fun reason() = if (audio.mode == AudioManager.MODE_NORMAL) Interruption.OTHER_APP else Interruption.CALL
+    /** What the phone is doing: nothing special, ringing or in a call. A test can make it up. */
+    @Volatile internal var mode: () -> Int = { audio.mode }
+
+    private fun reason() = if (mode() == AudioManager.MODE_NORMAL) Interruption.OTHER_APP else Interruption.CALL
 
     private companion object {
         val EXTERNAL = setOf(
