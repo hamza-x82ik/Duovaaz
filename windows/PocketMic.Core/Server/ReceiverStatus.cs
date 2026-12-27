@@ -5,9 +5,9 @@ namespace PocketMic.Core.Server;
 public enum StatusMood { Neutral, Good, Attention }
 
 /// <summary>
-/// What the window tells the user, and which buttons make sense. The setup has an
-/// order: first the sound output, then the phone. A phone that is paired while there
-/// is no output would only be refused.
+/// What the window tells the user, and which buttons make sense. The microphone needs a
+/// sound output, so that comes first. Pairing is possible without one, because Speaker mode
+/// does not need it.
 /// </summary>
 public sealed record ReceiverStatus(string Title, string Detail, StatusMood Mood, bool CanPair, bool CanTest)
 {
@@ -19,7 +19,7 @@ public sealed record ReceiverStatus(string Title, string Detail, StatusMood Mood
     {
         bool idle = state == ReceiverState.Waiting, canUseOutput = outputProblem is null;
         ReceiverStatus Show(string title, string detail, StatusMood mood) =>
-            new(title, detail, mood, CanPair: idle && canUseOutput, CanTest: idle && canUseOutput);
+            new(title, detail, mood, CanPair: idle, CanTest: idle && canUseOutput);
 
         if (!idle && outputProblem is not null) return Show("Sound problem", outputProblem, StatusMood.Attention);
         return state switch

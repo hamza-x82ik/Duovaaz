@@ -49,6 +49,9 @@ public sealed record SharingStatus(SharingPhase Phase)
     /// <summary>Why the last session ended, one of the words from protocol/v2.md. Null after Stop.</summary>
     public string? Ended { get; init; }
 
+    /// <summary>What was going on when it ended.</summary>
+    public SharingPhase? EndedIn { get; init; }
+
     /// <summary>Why the sound could not be captured, for the user.</summary>
     public string? CaptureProblem { get; init; }
     public SharingNumbers Numbers { get; init; } = new();
@@ -107,6 +110,7 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
     private long? _deadline;
     private Timer? _timer;
     private string? _ended, _problem;
+    private SharingPhase? _endedIn;
     private long _agreedAt, _droppedBefore;
     private SharingNumbers _numbers = new();
     private volatile float _level = DefaultLevel / 100f;
@@ -138,7 +142,7 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
                 return new SharingStatus(phase)
                 {
                     Session = _session, Source = _source, SourceMissing = _sourceMissing, Phone = _report,
-                    PhoneReachable = _link is not null, Ended = _ended, CaptureProblem = _problem, Numbers = NumbersLocked(),
+                    PhoneReachable = _link is not null, Ended = _ended, EndedIn = _endedIn, CaptureProblem = _problem, Numbers = NumbersLocked(),
                     TimeLeft = _deadline is { } end ? TimeSpan.FromSeconds(Math.Max(0, (end - _time.GetTimestamp()) / (double)_time.TimestampFrequency)) : null,
                 };
             }
@@ -220,10 +224,17 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
     /// <summary>Ends whatever is going on. No sound is captured or sent after this method returns.</summary>
     public void Stop() => End(null, "stopped");
 
-    /// <summary>The user refused. Does nothing if the question is outdated.</summary>
+    /// <summary>The user refused, or gave up during a session. Does nothing if that session is over.</summary>
     public void Decline(string? session)
     {
         if (session is not null) End(session, "declined");
+    }
+
+    /// <summary>The user has read how the last session ended.</summary>
+    public void Acknowledge()
+    {
+        lock (_lock) (_ended, _endedIn) = (null, null);
+        Notify();
     }
 
     /// <summary>Another use of the phone took over, or the pairing is gone.</summary>
@@ -234,7 +245,8 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
         lock (_lock)
         {
             if (_state == State.Idle || (session is not null && session != _session)) return;
-            FinishLocked(reason, tellPhone: true);
+            FinishLocked(reason == "declined" && _state != State.Asked ? "stopped" : reason, tellPhone: true);
+            if (reason == "declined") (_ended, _endedIn) = (null, null);   // the user knows that
         }
         Notify();
     }
@@ -426,7 +438,7 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
     {
         (_state, _session) = (state, session);
         (_source, _sourceMissing, _report, _reported) = (null, false, null, false);
-        (_ended, _problem, _stream) = (null, null, 0);
+        (_ended, _endedIn, _problem, _stream) = (null, null, null, 0);
         _numbers = new SharingNumbers();
         _droppedBefore = _link?.Out.Dropped ?? 0;
     }
@@ -438,6 +450,10 @@ public sealed class SpeakerSharing(ISystemAudio audio, Action<string> log, TimeP
         StopCaptureLocked();
         _numbers = NumbersLocked();
         if (tellPhone) _link?.Out.Message(Reason(MessageType.End, _session!, reason));
+        _endedIn = _state switch
+        {
+            State.Invited => SharingPhase.Invited, State.Asked => SharingPhase.Asked, State.Away => SharingPhase.Reconnecting, _ => SharingPhase.Sharing,
+        };
         (_state, _session, _source, _sourceMissing) = (State.Idle, null, null, false);
         (_report, _reported, _deadline) = (null, false, null);
         _ended = reason is "stopped" or "replaced" ? null : reason;
