@@ -24,7 +24,7 @@ on a real phone yet.
 
   | Old file | Same test key? | What to do |
   |---|---|---|
-  | `016da58`, `ab9f324`, `355026a`, `3a55aed` or `29261e1` in its name | Yes | Skip step 3 and install over it. Pairing and settings should stay. This was tested on an emulator with other builds, not on a real phone |
+  | Begins with `Duovaaz-test-` | Yes | Skip step 3 and install over it. Pairing and settings should stay. This was tested on an emulator with other builds, not on a real phone |
   | Any other name, or the app is still called PocketMic | No | Android refuses. Do step 3 first. **That deletes the pairing and the settings** |
   | You do not know | | Try step 4. If Android refuses, nothing is lost or changed. Then do step 3 |
 
