@@ -1,6 +1,6 @@
 # Microsoft Store: findings and preparation
 
-Checked on 23 December 2026. **Nothing has been submitted, registered or paid.**
+Checked on 23 December 2026, extended for Speaker mode on 29 December. **Nothing has been submitted, registered or paid.**
 The texts to copy into the forms are in [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 
 ## Short answer
@@ -9,6 +9,7 @@ The texts to copy into the forms are in [STORE_SUBMISSION.md](STORE_SUBMISSION.m
 |---|---|
 | Can a person in Pakistan register? | Very probably. Microsoft's [older list of countries][list] names Pakistan (1,959 PKR for a person). Registration is now [free in nearly 200 markets][free], but no current page lists them. One person from Moldova [reported][moldova] that their country was missing, so only the country list in the form is proof. |
 | Is a CNIC accepted? | Not confirmed. Microsoft accepts a [passport, driving licence or identity card][verify] and does not name the CNIC. |
+| Which modes does the package contain? | **Microphone and Speaker**, one at a time. Only the microphone needs VB-CABLE, and only for other programs. |
 | Does VB-CABLE break the rules? | It needs Microsoft's agreement, case by case. At least two similar apps got it in late 2026. |
 | Can it be published? | Probably. The old name was taken, the new one is **Duovaaz**. |
 | Private testing? | Yes, with a private audience. The certification is the same. |
@@ -22,8 +23,9 @@ The texts to copy into the forms are in [STORE_SUBMISSION.md](STORE_SUBMISSION.m
 | 2 | **No account yet**, so the three identity values for the package are missing | Owner registers |
 | 3 | **The testers cannot get the phone app.** Policy 10.3 says the product must be testable, and the description promises a phone app. A download that they can reach is needed, planned as a signed GitHub pre-release, see [ANDROID_RELEASES.md](ANDROID_RELEASES.md) | Owner creates the key and allows the publication |
 | 4 | **The driver rule** needs a yes from Microsoft | Microsoft |
-| 5 | **Never used on real devices.** Policy 10.1.2 wants a fully functional product. The private release is meant for this test, so every sentence of the listing must stay careful | Owner tests |
-| 6 | **The review.** The new interface (`feature/native-ui`) is the intended Store version. An independent review has to confirm it first | Reviewer |
+| 5 | **Never used on real devices**, neither as a microphone nor as a speaker. Policy 10.1.2 wants a fully functional product. The private release is meant for this test, so every sentence of the listing must stay careful | Owner tests |
+
+The independent review is finished: the interface and both modes were approved, and everything is on `main`.
 
 ## The driver rule
 
@@ -55,6 +57,8 @@ How Duovaaz stays on the safe side:
 - It works without it: the user can choose any other sound output.
 - It names the need openly, in the description and in the notes.
 
+- Speaker mode does not need it at all.
+
 The button that was called *Install the cable* is now **Open VB-Audio's website**, because that is
 all it does. Policy 10.1.5 lets apps offer add-ons, "excluding non-Microsoft drivers", and a tester
 could have read the old words as "this app installs a driver".
@@ -74,6 +78,23 @@ Checked again on 23 December 2026 in the official records: [CVE-2026-124019][cve
 
 That Pack46 contains 3.5.2.0 comes from another project and not from VB-Audio. So users should look
 at the version in Device Manager after the installation, as [INSTALL.md](INSTALL.md) explains.
+
+## Speaker mode in the Store
+
+Speaker mode records what one output of the PC plays. That is sensitive, so the form should explain it openly:
+
+| Point | How Duovaaz does it |
+|---|---|
+| Consent | A question on the PC names the output and the phone, and warns of calls and alerts. The phone has to agree too. Again for every session |
+| Sign while it runs | In the window and in the icon next to the clock |
+| End | *Stop sharing* on the PC, *Stop* on the phone. A lost phone ends it after 60 seconds |
+| Where the sound goes | Only to the paired phone, encrypted. Never saved, no server |
+| Capabilities | None in addition. `microphone` stays for the test of the microphone path |
+| Privacy policy | Names it in its own row, see [PRIVACY.md](PRIVACY.md) |
+
+The [policies][policy] (version 7.20, still current on 29 December 2026) name no rule against recording the PC's own sound.
+Calls can contain personal information, so 10.5 applies: a privacy policy that says so and an encrypted transfer. Both exist.
+Microsoft has not been asked. The texts for the form are in [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 
 ## The name
 
@@ -123,7 +144,8 @@ checklist of [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 | Format, x64, version ending in 0, SHA-256, size | Meets the [requirements][package] |
 | Signature | None needed, Microsoft signs it |
 | `runFullTrust` | Needed for every ordinary desktop program. Must be explained in the form |
-| `microphone` | Used only by the test of the microphone path |
+| `microphone` | Used only by the test of the microphone path, not by Speaker mode |
+| Description in the package | "Use your Android phone as a wireless microphone or speaker" |
 | Firewall | TCP and UDP 8765, private networks only |
 | Screen scale | **Changed on 23 December:** now also declared in the program file. Microsoft's kit no longer warns about it |
 | Uninstall | **New test, passes:** settings and identity disappear with the app |

@@ -27,7 +27,7 @@
     <Application Id="Duovaaz" Executable="Duovaaz.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
           DisplayName="{{DISPLAY_NAME}}"
-          Description="Receives sound from your paired phone"
+          Description="Use your Android phone as a wireless microphone or speaker"
           BackgroundColor="transparent"
           Square150x150Logo="Assets\Square150x150Logo.png"
           Square44x44Logo="Assets\Square44x44Logo.png" />
@@ -37,7 +37,8 @@
   <Capabilities>
     <!-- An ordinary Windows desktop program. It does not ask for administrator rights. -->
     <rescap:Capability Name="runFullTrust" />
-    <!-- Only "Test microphone path" records: about three seconds in memory, never saved. -->
+    <!-- Only for "Test microphone path": about three seconds in memory, never saved.
+         Speaker mode copies what an output plays. That uses no microphone and needs no capability. -->
     <DeviceCapability Name="microphone" />
   </Capabilities>
 

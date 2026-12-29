@@ -1,6 +1,6 @@
 # Privacy policy
 
-Valid from 23 December 2026 for the Duovaaz apps for Android and Windows.
+Valid from 29 December 2026 for the Duovaaz apps for Android and Windows.
 
 **Duovaaz collects no data. The developer receives nothing.** There is no
 account, no advertising, no analytics and no server.
@@ -29,5 +29,5 @@ deletes its data. On the PC, also delete `%LOCALAPPDATA%\PocketMic` (see
 
 VB-CABLE and your voice apps are other companies' products with their own policies.
 
-Questions: open an issue at <https://github.com/hamza-x82ik/PocketMic/issues>.
+Questions: open an issue at <https://github.com/hamza-x82ik/Duovaaz/issues>.
 Do not put private information in an issue, because everyone can read it.
