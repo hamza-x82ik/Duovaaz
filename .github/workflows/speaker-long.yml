@@ -5,7 +5,7 @@ name: Speaker mode, 15 minutes
 on:
   workflow_dispatch:
   push:
-    branches: ["feature/speaker-mode"]
+    branches: ["main", "feature/speaker-mode"]
     paths: ["tests/e2e/speaker.mjs", ".github/workflows/speaker-long.yml", "windows/PocketMic.Core/Speaker/**", "windows/PocketMic.Core/Server/SpeakerConnection.cs"]
 
 permissions:
