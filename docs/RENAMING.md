@@ -35,7 +35,11 @@ that protect data disappears. GitHub runs it on every push.
 
 ## Renaming the repository
 
-**Not done.** This is the assessment for the owner.
+**Done on 29 December 2026**, on the owner's decision: `hamza-x82ik/PocketMic` is now
+[`hamza-x82ik/Duovaaz`](https://github.com/hamza-x82ik/Duovaaz). Before that, all reviewed branches were merged into `main`.
+Never create a new repository called PocketMic in this account, or the old links stop working.
+
+This was the assessment before:
 
 | Part | Effect |
 |---|---|
@@ -48,31 +52,17 @@ that protect data disappears. GitHub runs it on every push.
 | Local copies | Continue through the redirect. One command corrects the address. Both folders of the owner share it |
 | Links in the documents | Three files contain the old address. See step 3 |
 | Privacy policy in the Store form | Would be redirected, but the form should contain the final address |
-| The name | `hamza-x82ik/Duovaaz` was free on 23 December 2026 |
+| The name | `hamza-x82ik/Duovaaz` was free on 23 December 2026, and still on 29 December |
 
-**Risk: low, and it can be undone** by renaming it back. **Best moment:** after the reviewed
-branches are merged, and before the first release, the Store registration and the first
-published link. A reviewer who is working on a branch right now is then not disturbed.
+**Risk: low, and it can be undone** by renaming it back.
 
-Steps, when the owner decides:
+Whoever has an older copy of the project corrects its address with one command:
 
-1. On GitHub: *Settings, General, Repository name*, enter `Duovaaz`, **Rename**.
-2. In the project folder on the PC:
+```powershell
+git remote set-url origin https://github.com/hamza-x82ik/Duovaaz.git
+```
 
-   ```powershell
-   git remote set-url origin https://github.com/hamza-x82ik/Duovaaz.git
-   ```
-
-3. Correct the links on a branch (Git Bash). Before step 1 they would lead nowhere.
-
-   ```bash
-   sed -i 's#hamza-x82ik/PocketMic#hamza-x82ik/Duovaaz#g' README.md docs/PRIVACY.md docs/STORE_SUBMISSION.md
-   ```
-
-   Then remove the line with "until the repository is renamed" from `tests/branding/check.mjs`
-   and run it. It finds every link that was missed.
-4. Open the old address in a browser and check that it leads to the new one. Push the branch and
-   check that all tests pass.
+`tests/branding/check.mjs` now also finds links to the old address.
 
 The folders on the owner's PC can keep their names. Git does not care, and moving them would
 break the link between the two working folders.

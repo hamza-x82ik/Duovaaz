@@ -37,7 +37,7 @@ around one goal: it should still connect tomorrow.
 | Windows tray app with self-test and diagnostics | Implemented, physical test pending |
 | Noise and echo reduction using the phone's own filters | Implemented, physical test pending |
 | Signed downloads | Planned. A Microsoft Store package and signed phone releases are prepared, nothing is published |
-| Phone as a wireless speaker or headphone adapter for the PC, over Wi-Fi | Implemented on a branch, automated tests, physical test pending |
+| Phone as a wireless speaker or headphone adapter for the PC, over Wi-Fi | Implemented, automated tests, physical test pending |
 | Sound in both directions at the same time | Planned, not started. See the [roadmap](docs/ROADMAP.md) |
 | iOS, macOS, Linux, internet streaming | Not planned |
 
@@ -78,9 +78,9 @@ More detail: [ARCHITECTURE.md](ARCHITECTURE.md), [protocol/v1.md](protocol/v1.md
 
 ## Installation
 
-There are no releases yet. Build both programs yourself (see below). An unsigned test build of
+There are no releases yet. Build both programs yourself (see below) from the branch `main`. An unsigned test build of
 the Windows app is in the newest successful run under
-[Actions](https://github.com/hamza-x82ik/PocketMic/actions) (sign in to GitHub first). The phone
+[Actions](https://github.com/hamza-x82ik/Duovaaz/actions) (sign in to GitHub first). The phone
 app will come with [signed releases](docs/ANDROID_RELEASES.md). Then follow [docs/INSTALL.md](docs/INSTALL.md).
 
 Windows **Smart App Control** blocks unsigned programs. If it is on, a Duovaaz
@@ -88,10 +88,20 @@ you built yourself will probably not start. See [docs/SIGNING.md](docs/SIGNING.m
 
 ## Usage
 
-1. Start Duovaaz on the PC. It selects **CABLE Input** by itself.
-2. Choose **Pair phone** and scan the code with the Duovaaz app. This is needed only once.
-3. Press **Start** on the phone. You can lock the screen now.
-4. In your voice app, select **CABLE Output** as the microphone.
+Start Duovaaz on the PC, choose **Pair phone** and scan the code with the Duovaaz app. This is needed only once.
+Then choose **Microphone** or **Speaker** in both programs. One direction runs at a time.
+
+**Microphone:**
+
+1. On the PC, Duovaaz selects **CABLE Input** by itself.
+2. Press **Start** on the phone. You can lock the screen now.
+3. In your voice app, select **CABLE Output** as the microphone.
+
+**Speaker:**
+
+1. On the PC, choose the output that you want to hear on the phone.
+2. Press **Start** on the phone and answer the question on the PC, or press **Start sharing** on the PC and **Play** on the phone.
+3. Press **Stop** on the phone or **Stop sharing** on the PC when you have finished.
 
 ## Building
 

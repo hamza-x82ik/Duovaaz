@@ -22,6 +22,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - **PocketMic is now called Duovaaz**, in both apps, the console program, the Store package and
   the documents. Pairings, settings and the protocol stay as they were. See docs/RENAMING.md.
+- The project's address is now https://github.com/hamza-x82ik/Duovaaz. Old links lead there.
+- The texts for the Microsoft Store describe both modes.
 - On the PC, `Install the cable` is now called `Open VB-Audio's website`, because it does only that.
 - GitHub no longer offers debug APKs, only an unsigned release APK that the owner has to sign.
 

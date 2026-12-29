@@ -19,7 +19,6 @@ const allowed = [
   /PocketMicTheme/g, /Theme\.PocketMic/g, /forPocketMic/g, /ic_stat_pocketmic(_muted)?/g, // names inside the code
   /pocketmic-(open|release|capture|capture-stop|net|guard|stop|watch|read|fingerprint|)(?=["$])/g, // names of threads
   /pocketmic-(test|e2e|smoke)-?/g, /\/tmp\/pocketmic-/g, /pocketmic-(failed|release|notifications-off|\*)/g, // temporary files of tests
-  /github\.com\/hamza-x82ik\/PocketMic/g, /hamza-x82ik\/PocketMic/g, // until the repository is renamed
 ];
 
 // Files that tell the history or explain the old name.

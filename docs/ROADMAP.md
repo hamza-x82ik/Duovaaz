@@ -7,11 +7,12 @@ Tagline: *Audio goes both ways.* That is the goal. **Today, sound goes one way a
 |---|---|
 | Phone as a wireless microphone for the PC, over Wi-Fi or a hotspot | Built and tested automatically. Not yet tried on real devices |
 | The same over Bluetooth | Built. Not yet tried on real devices |
-| Phone as a wireless speaker for the PC, over Wi-Fi | Built on the branch `feature/speaker-mode` and tested automatically. Not yet tried on real devices |
+| Phone as a wireless speaker for the PC, over Wi-Fi | Built and tested automatically. Not yet tried on real devices |
 | Both at the same time | **Does not exist.** Planned |
 
-Until a row is built and has worked on real devices, neither the apps nor the Store listing
-may offer it. For the same reason the tagline does not appear in the apps or in the listing yet.
+The Store listing is prepared for microphone and speaker. Before it is submitted, a row must have worked on real
+devices, or its sentences have to be deleted. The tagline does not appear in the apps or in the listing yet, because it
+sounds like both directions at the same time.
 
 ## Order
 

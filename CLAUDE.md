@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-Duovaaz (formerly PocketMic) turns an Android phone into a Windows microphone. Read STATUS.md first,
+Duovaaz (formerly PocketMic) turns an Android phone into a microphone or a speaker for a Windows PC. Read STATUS.md first,
 then ARCHITECTURE.md, protocol/v1.md (microphone) and protocol/v2.md (speaker).
 
 ## Rules
@@ -14,7 +14,7 @@ then ARCHITECTURE.md, protocol/v1.md (microphone) and protocol/v2.md (speaker).
   Control. Do not install drivers or change system audio settings.
 - Internal names that contain PocketMic protect pairings and settings. Do not rename them, see
   docs/RENAMING.md. `node tests/branding/check.mjs` checks both directions.
-- The phone as a speaker is only planned. Never describe it as available.
+- Microphone and speaker work one at a time. Both at once is only planned. Never describe it as available.
 - Never publish a debug APK. The release key belongs to the owner alone.
 - Do not bundle VB-CABLE. New dependencies need a license compatible with MIT and
   an entry in THIRD_PARTY_NOTICES.md.
