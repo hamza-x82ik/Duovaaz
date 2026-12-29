@@ -6,15 +6,12 @@ import android.content.Context
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import io.github.hamzax82ik.pocketmic.core.AuthInfo
 import io.github.hamzax82ik.pocketmic.core.FakeReceiver
-import io.github.hamzax82ik.pocketmic.core.Fingerprint
 import io.github.hamzax82ik.pocketmic.core.MessageType
 import io.github.hamzax82ik.pocketmic.core.PairResult
 import io.github.hamzax82ik.pocketmic.core.PinnedTls
@@ -23,12 +20,7 @@ import io.github.hamzax82ik.pocketmic.core.StreamSocket
 import io.github.hamzax82ik.pocketmic.core.TcpConnector
 import io.github.hamzax82ik.pocketmic.core.pairOnce
 import java.net.Socket
-import java.security.KeyPairGenerator
-import java.security.KeyStore
-import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.CopyOnWriteArrayList
-import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -50,6 +42,8 @@ class OnDeviceTest {
         *(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()),
     )
 
+    private val fingerprint = LaptopIdentity.fingerprint
+    private val tls = LaptopIdentity.tls
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val store = PairingStore(context)
     private val laptop = FakeReceiver(tls) { FakeReceiver.ready(it, if (it.auth.kind == "credential") null else "fresh") }
@@ -121,9 +115,10 @@ class OnDeviceTest {
             val capture = AudioCapture.open(listOf(rate), noiseSuppression = false)
             assertNotNull("microphone at $rate Hz", capture)
             val sizes = CopyOnWriteArrayList<Int>()
-            capture!!.start({ sizes += it.size }, {}, {})
+            capture!!.start({ sizes += it.size }, {}, {}, {})
             Thread.sleep(3000)
             capture.stop()
+            assertTrue("the microphone was not released", capture.awaitReleased(2000))
             assertTrue("$rate Hz delivered ${sizes.size} frames in 3 s", sizes.size in 200..330)
             assertTrue(sizes.all { it == rate / 100 })
             val count = sizes.size
@@ -154,7 +149,7 @@ class OnDeviceTest {
             val received = audioFrames() - before
             assertTrue("only $received of about 2000 frames with the screen off", received > 1700)
 
-            MicService.toggleMute(context)
+            MicService.setMuted(context, true)
             until(5, "mute") { laptop.frames.any { f -> f.type == MessageType.MUTE } }
             Thread.sleep(300)
             val muted = audioFrames()
@@ -164,6 +159,12 @@ class OnDeviceTest {
             laptop.cutConnection()
             until(15, "reconnect") { laptop.hellos.size == 2 }
             assertTrue("mute state after reconnect", laptop.hellos[1].muted)
+            // Android's own recorder has to prove here that its sound is new.
+            until(15, "muted again") { MicService.state.value is SessionState.Muted }
+            assertEquals("audio after the reconnection", muted, audioFrames())
+            MicService.setMuted(context, false)
+            until(10, "audio after unmuting") { audioFrames() > muted + 100 }
+            assertFalse("the emulator does not tell how old its sound is", MicService.unproven.value)
 
             MicService.stop(context)
             until(5, "stopped") { MicService.state.value is SessionState.Stopped }
@@ -198,6 +199,59 @@ class OnDeviceTest {
     }
 
     @Test
+    fun stopAtAnyMomentOfTheStartReleasesTheMicrophone() {
+        saveLaptop()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            repeat(12) { round ->
+                MicService.start(context)
+                Thread.sleep(round * 25L)                  // from "still opening" to "already live"
+                MicService.stop(context)
+                until(5, "stop in round $round") { MicService.state.value is SessionState.Stopped }
+                assertNull("round $round", (MicService.state.value as SessionState.Stopped).error)
+            }
+            // The state alone proves nothing: the recording and network threads must be gone as well.
+            until(5, "all threads to end") {
+                Thread.getAllStackTraces().keys.none { t -> t.name.startsWith("pocketmic-") }
+            }
+            val frames = audioFrames()
+            Thread.sleep(500)
+            assertEquals("sound after Stop", frames, audioFrames())
+            assertTrue(MicService.state.value is SessionState.Stopped)
+        }
+    }
+
+    @Test
+    fun pairingContinuesWhenThePhoneIsTurned() {
+        store.forget()
+        FakeReceiver(tls) { Thread.sleep(3000); FakeReceiver.ready(it, "fresh") }.use { slow ->
+            val connector = TcpConnector(listOf("127.0.0.1"), slow.port)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun <T> model(read: (PairingModel) -> T): T {
+                    var value: T? = null
+                    scenario.onActivity { value = read(it.pairing) }
+                    @Suppress("UNCHECKED_CAST")
+                    return value as T
+                }
+                model { it.host = "127.0.0.1"; it.manual = true; it.lookUp(connector) }
+                until(10, "fingerprint") { model { it.fingerprint } != null }
+                assertArrayEquals(fingerprint, model { it.fingerprint })
+                scenario.recreate()
+                assertArrayEquals("the fingerprint was forgotten", fingerprint, model { it.fingerprint })
+
+                model { it.pair(store, connector, fingerprint, AuthInfo("code", "123456"), Transport.WIFI, listOf("127.0.0.1"), slow.port, null) }
+                until(5, "HELLO") { slow.hellos.size == 1 }
+                scenario.recreate()
+                assertTrue("the pairing was cancelled", model { it.busy })
+                until(10, "the result") { model { it.paired } == 1 }
+                assertNull(model { it.error })
+                assertFalse(model { it.busy })
+                assertEquals("fresh", PairingStore(context).load()!!.credential)
+                assertEquals("must not pair twice", 1, slow.hellos.size)
+            }
+        }
+    }
+
+    @Test
     fun startWithoutPairingExplainsTheProblem() {
         store.forget()
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -205,30 +259,6 @@ class OnDeviceTest {
             Thread.sleep(1000)
             screenshot("not-paired")
             until(5, "explanation") { (MicService.state.value as? SessionState.Stopped)?.error?.contains("Pair") == true }
-        }
-    }
-
-    private companion object {
-        val fingerprint: ByteArray
-
-        /** Android creates a self-signed certificate for each new Keystore key. */
-        val tls: SSLContext
-
-        init {
-            val alias = "pocketmic-test-laptop"
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
-                initialize(
-                    KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
-                        .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                        .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
-                        .build(),
-                )
-            }.generateKeyPair()
-            val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            fingerprint = Fingerprint.of(keys.getCertificate(alias).encoded)
-            val factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, null) }
-            // Only this key is wanted, but the app's own AES key in the same store is ignored by TLS.
-            tls = SSLContext.getInstance("TLS").apply { init(factory.keyManagers, null, null) }
         }
     }
 }

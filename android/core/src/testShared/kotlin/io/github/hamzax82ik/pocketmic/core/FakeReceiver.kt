@@ -15,7 +15,8 @@ import kotlin.concurrent.thread
  * Shared by the tests on the PC and the tests on an Android device.
  */
 class FakeReceiver(private val tlsContext: SSLContext, private val onHello: (Hello) -> ByteArray) : Closeable {
-    private var server = ServerSocket(0, 8, LOOPBACK)
+    private var server = listenSomewhere()
+    private var accepting: Thread
     val port = server.localPort
     val hellos = CopyOnWriteArrayList<Hello>()
     val frames = CopyOnWriteArrayList<Frame>()
@@ -24,7 +25,7 @@ class FakeReceiver(private val tlsContext: SSLContext, private val onHello: (Hel
     @Volatile var readAfterReady = true
     @Volatile private var current: SSLSocket? = null
 
-    init { accept(server) }
+    init { accepting = accept(server) }
 
     private fun accept(on: ServerSocket) = thread(isDaemon = true) {
         try {
@@ -64,17 +65,33 @@ class FakeReceiver(private val tlsContext: SSLContext, private val onHello: (Hel
     /** Stops accepting, like a laptop that went away. */
     fun goOffline() {
         server.close()
+        accepting.join(5000)       // Linux gives the port back only when the waiting thread has returned
         cutConnection()
     }
 
     fun comeBack() {
         server = ServerSocket(port, 8, LOOPBACK)
-        accept(server)
+        accepting = accept(server)
     }
 
     override fun close() = goOffline()
 
     companion object {
+        /**
+         * A port that the system never hands out by itself (those start at 32768). [goOffline] gives the
+         * port back, and with an ordinary one, another test could get it before [comeBack].
+         */
+        private fun listenSomewhere(): ServerSocket {
+            repeat(100) {
+                try {
+                    return ServerSocket((20_000..32_000).random(), 8, LOOPBACK)
+                } catch (_: IOException) {
+                    // In use. Try another one.
+                }
+            }
+            throw IOException("No free port between 20000 and 32000.")
+        }
+
         /** The IPv4 address, because Android's own loopback constant is the IPv6 one. */
         private val LOOPBACK: InetAddress = InetAddress.getByName("127.0.0.1")
 

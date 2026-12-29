@@ -1,12 +1,16 @@
 <#
-Installs the Store package on a throwaway GitHub machine, starts the app from it,
-runs Microsoft's own check (Windows App Certification Kit) and removes it again.
+Installs the Store package on a throwaway GitHub machine, starts the app from it
+and removes it again. This is the test that can fail here.
+
+At the end it lets Microsoft's Windows App Certification Kit write its report.
+scripts/check-certification.ps1 judges that report in a step of its own, so an
+installation that works is never mistaken for a passed certification.
 
 It refuses to run anywhere else, because Windows only installs a signed package.
 The script therefore signs a COPY with a test certificate and trusts it on that
 machine. Never do that on your own PC. The certificate is deleted at the end.
 #>
-param([string]$Package = 'dist\store\PocketMic-store-unsigned.msix', [string]$Name = 'PocketMic.TestOnly', [string]$Publisher = 'CN=PocketMic Test Only')
+param([string]$Package = 'dist\store\Duovaaz-store-unsigned.msix', [string]$Name = 'Duovaaz.TestOnly', [string]$Publisher = 'CN=Duovaaz Test Only')
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This test runs only on GitHub machines.' }
 
@@ -32,15 +36,17 @@ try {
     Write-Host "Installed: $($installed.PackageFullName)"
 
     $rules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -ErrorAction SilentlyContinue |
-        Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -like '*PocketMic*' })
+        Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -like '*Duovaaz*' })
     Write-Host "Firewall rules that Windows added for the app: $($rules.Count)"
     $rules | ForEach-Object { Write-Host "  $($_.DisplayName), $($_.Profile), $($_.Action)" }
+    if (-not $rules) { throw 'Windows added no firewall rule, so a phone could not connect.' }
+    if ($rules | Where-Object { "$($_.Action)" -ne 'Allow' -or "$($_.Profile)" -ne 'Private' }) { throw 'A rule is not limited to private networks.' }
 
-    Start-Process "shell:AppsFolder\$($installed.PackageFamilyName)!PocketMic"
+    Start-Process "shell:AppsFolder\$($installed.PackageFamilyName)!Duovaaz"
     $answered = $false
     foreach ($i in 1..60) {
         Start-Sleep -Milliseconds 500
-        $app = Get-Process PocketMic -ErrorAction SilentlyContinue | Select-Object -First 1
+        $app = Get-Process Duovaaz -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $app -or $app.MainWindowHandle -eq 0) { continue }
         $listener = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($listener -and $listener.OwningProcess -eq $app.Id) { $answered = $true; break }
@@ -48,26 +54,32 @@ try {
     if (-not $answered) { throw 'The installed app did not open its window and port within 30 seconds.' }
     if ($app.Path -notlike '*\WindowsApps\*') { throw "The app runs from the wrong place: $($app.Path)" }
     Write-Host "Started from the package: window '$($app.MainWindowTitle)', port 8765 open."
+
+    Start-Sleep -Seconds 2                                   # let the window finish drawing
+    & (Join-Path $PSScriptRoot 'store-picture.ps1') -ProcessId $app.Id -Output (Join-Path $folder 'listing-picture.png')
+
+    # Windows gives a packaged app a private data folder and removes it with the app.
+    $data = Join-Path $env:LOCALAPPDATA "Packages\$($installed.PackageFamilyName)"
+    if (-not (Get-ChildItem $data -Recurse -File -Filter identity.bin -ErrorAction SilentlyContinue)) { throw "The app did not save its identity in $data." }
     $app.Kill()
     $app.WaitForExit(5000) | Out-Null
     Remove-AppxPackage $installed.PackageFullName
     if (Get-AppxPackage $Name) { throw 'Uninstalling failed.' }
-    Write-Host 'Uninstalled cleanly.'
+    foreach ($i in 1..40) { if (Test-Path $data) { Start-Sleep -Milliseconds 500 } }
+    foreach ($left in $data, (Join-Path $env:LOCALAPPDATA 'PocketMic')) {
+        if (Test-Path $left) { throw "Uninstalling left data behind: $left" }
+    }
+    Write-Host 'Uninstalled cleanly, including settings and identity.'
 
     $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+    $report = Join-Path $folder 'certification-kit.xml'
+    Remove-Item $report -ErrorAction SilentlyContinue        # never judge an old report
     if (Test-Path $kit) {
-        $report = Join-Path $folder 'certification-kit.xml'
         & $kit reset | Out-Null
         & $kit test -appxpackagepath $copy -reportoutputpath $report | Out-Null
-        if (Test-Path $report) {
-            $xml = [xml](Get-Content $report)
-            Write-Host "Windows App Certification Kit: $($xml.REPORT.OVERALL_RESULT)"
-            $xml.SelectNodes('//TEST') | ForEach-Object {
-                Write-Host ("  {0,-8} {1} (optional: {2})" -f $_.RESULT.InnerText, $_.NAME, $_.OPTIONAL)
-                if ($_.RESULT.InnerText -ne 'PASS') { $_.SelectNodes('.//MESSAGE') | Select-Object -First 8 | ForEach-Object { Write-Host "             $($_.TEXT)" } }
-            }
-        } else { Write-Host "The Windows App Certification Kit made no report (code $LASTEXITCODE). Not checked." }
-    } else { Write-Host 'The Windows App Certification Kit is not on this machine. Not checked.' }
+        Write-Host "The Windows App Certification Kit ended with code $LASTEXITCODE."
+    } else { Write-Host 'The Windows App Certification Kit is not on this machine.' }
+    $global:LASTEXITCODE = 0                                 # the next step judges the report
 } finally {
     if ($app -and -not $app.HasExited) { $app.Kill() }
     Get-AppxPackage $Name | Remove-AppxPackage -ErrorAction SilentlyContinue

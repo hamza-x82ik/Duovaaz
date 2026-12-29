@@ -45,6 +45,8 @@ public sealed class TcpTransport(ReceiverServer server, byte[] fingerprint, int 
                         continue;
                     }
                     client.NoDelay = true;
+                    // In Speaker mode a small buffer keeps old sound from piling up inside Windows.
+                    client.SendBufferSize = 32 * 1024;
                     _ = HandleAsync(client, ct);
                 }
             }
@@ -53,7 +55,7 @@ public sealed class TcpTransport(ReceiverServer server, byte[] fingerprint, int 
             {
                 // Happens when the port is taken, or after sleep. Try again shortly.
                 Problem = e.SocketErrorCode == SocketError.AddressAlreadyInUse
-                    ? $"TCP port {Port} is used by another program. Is PocketMic already running?"
+                    ? $"TCP port {Port} is used by another program. Is Duovaaz already running?"
                     : $"The network is not available ({e.SocketErrorCode}).";
                 log(Problem);
                 try { await Task.Delay(2000, ct).ConfigureAwait(false); }

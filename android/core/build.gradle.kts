@@ -13,7 +13,14 @@ java {
 
 kotlin {
     // The simulated laptop is also used by the app's tests on a device.
-    sourceSets.named("test") { kotlin.srcDir("src/testShared/kotlin") }
+    sourceSets.named("test") {
+        kotlin.srcDir("src/testShared/kotlin")
+        // The reviewer's own tests, exactly as delivered. See tests/independent/README.md.
+        kotlin.srcDir("../../tests/independent/core")
+        // Its cases without a recording time cannot pass on purpose. The README there says why.
+        if (providers.gradleProperty("probe").isPresent) kotlin.srcDir("../../tests/independent/probe")
+        if (providers.gradleProperty("measure").isPresent) kotlin.srcDir("../../tests/independent/measure")
+    }
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
         allWarningsAsErrors.set(true)
@@ -27,6 +34,6 @@ dependencies {
 
 tasks.test {
     systemProperty("fixtures", rootDir.resolve("../protocol/fixtures/frames.json").path)
-    inputs.file(rootDir.resolve("../protocol/fixtures/frames.json"))
+    inputs.dir(rootDir.resolve("../protocol/fixtures"))
     maxParallelForks = 4
 }

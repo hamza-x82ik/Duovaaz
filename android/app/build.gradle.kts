@@ -17,12 +17,20 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
+        // Android knows the app by this ID. It keeps the project's first name, so that an update
+        // stays an update. It can never change after the first public release.
         applicationId = "io.github.hamzax82ik.pocketmic"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        // GitHub adds the commit, like .NET does it for the Windows program: "0.1.0+ab12cd3". Then
+        // the phone and tests/tools/candidate.mjs can tell two test builds apart.
+        versionName = "0.1.0" + providers.gradleProperty("commit").map { "+${it.take(7)}" }.getOrElse("")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // One needs a denied permission, one an older version, the others change the PIN. The build job runs them separately.
+        testInstrumentationRunnerArguments["notClass"] =
+            listOf("KeptPairingTest", "NotificationsOffTest", "NotificationCardTest", "LockPageTest", "LockPageWithoutNotificationsTest",
+                "SpeakerModeTest", "SpeakerCallTest", "SpeakerLockTest", "SpeakerRestartTest").joinToString(",") { "io.github.hamzax82ik.pocketmic.$it" }
     }
 
     signingConfigs {

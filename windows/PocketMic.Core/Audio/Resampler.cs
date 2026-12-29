@@ -41,13 +41,26 @@ public sealed class Resampler
         _available = HalfTaps;                 // start with a little silence before the first sample
     }
 
+    /// <summary>Forgets all sound from before and starts with silence again.</summary>
+    public void Reset()
+    {
+        Array.Clear(_input);
+        _available = HalfTaps;
+        _position = 0;
+    }
+
     /// <summary>Relative speed correction, for example 0.001 plays 0.1 % faster.</summary>
     public double Correction { get; set; }
+
+    /// <summary>How many new samples the next <see cref="Read"/> of this length will ask for.</summary>
+    public int Needed(int outputLength) => Math.Max(0, Reach(outputLength) - _available);
+
+    private int Reach(int outputLength) => (int)(_position + _baseStep * (1 + Correction) * outputLength) + Taps + 1;
 
     public void Read(Span<float> output, SampleSource source)
     {
         double step = _baseStep * (1 + Correction);
-        int needed = (int)(_position + step * output.Length) + Taps + 1;
+        int needed = Reach(output.Length);
         if (needed > _input.Length) Array.Resize(ref _input, needed * 2);
         if (needed > _available)
         {

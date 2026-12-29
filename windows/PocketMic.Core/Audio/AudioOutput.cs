@@ -11,7 +11,7 @@ namespace PocketMic.Core.Audio;
 /// never moves to the speakers by itself. The device is only open while
 /// <see cref="Active"/> is set, so an idle receiver uses almost no power.
 /// </summary>
-public sealed class AudioOutput(PlaybackPipeline pipeline, Action<string> log) : IDisposable
+public sealed class AudioOutput(PlaybackPipeline pipeline, Action<string> log) : IAudioOutput
 {
     private readonly Lock _lock = new();
     private readonly AutoResetEvent _wake = new(false);
@@ -68,7 +68,7 @@ public sealed class AudioOutput(PlaybackPipeline pipeline, Action<string> log) :
         lock (_lock)
         {
             if (_thread is not null) return;
-            _thread = new Thread(Run) { IsBackground = true, Name = "PocketMic audio output" };
+            _thread = new Thread(Run) { IsBackground = true, Name = "Duovaaz audio output" };
             _thread.Start();
         }
     }

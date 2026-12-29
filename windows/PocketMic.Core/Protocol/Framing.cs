@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace PocketMic.Core.Protocol;
 
-/// <summary>Message types from protocol/v1.md, section 3.</summary>
+/// <summary>Message types from protocol/v1.md, section 3, and from 8 on protocol/v2.md, section 2.</summary>
 public enum MessageType : byte
 {
     Hello = 1,
@@ -12,6 +12,16 @@ public enum MessageType : byte
     Stop = 5,
     Ping = 6,
     Error = 7,
+
+    // Only on connections for Speaker mode.
+    Ask = 8,
+    Accept = 9,
+    Start = 10,
+    Sound = 11,
+    Report = 12,
+    Mark = 13,
+    Hold = 14,
+    End = 15,
 }
 
 /// <summary>The peer sent something that breaks the protocol.</summary>
@@ -29,6 +39,9 @@ public sealed class FrameReader(Stream stream)
     public const int MaxLength = 8192;
     private readonly byte[] _buffer = new byte[MaxLength];
 
+    /// <summary>The messages for Speaker mode are errors until HELLO has asked for that mode.</summary>
+    public bool SpeakerMode { get; set; }
+
     /// <summary>Returns null when the peer closed the connection between two frames.</summary>
     public async ValueTask<Frame?> ReadAsync(CancellationToken ct = default)
     {
@@ -43,7 +56,7 @@ public sealed class FrameReader(Stream stream)
 
         await stream.ReadExactlyAsync(_buffer.AsMemory(0, (int)length), ct).ConfigureAwait(false);
         byte type = _buffer[0];
-        if (type is < 1 or > 7) throw new ProtocolException($"Unknown message type {type}.");
+        if (type < 1 || type > (byte)(SpeakerMode ? MessageType.End : MessageType.Error)) throw new ProtocolException($"Unknown message type {type}.");
         return new Frame((MessageType)type, _buffer.AsMemory(1, (int)length - 1));
     }
 }
@@ -83,6 +96,32 @@ public readonly record struct AudioHeader(uint Sequence, ulong SampleIndex)
         var payload = new byte[Size + samples.Length * 2];
         BinaryPrimitives.WriteUInt32BigEndian(payload, sequence);
         BinaryPrimitives.WriteUInt64BigEndian(payload.AsSpan(4), sampleIndex);
+        for (int i = 0; i < samples.Length; i++)
+            BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(Size + i * 2), samples[i]);
+        return payload;
+    }
+}
+
+/// <summary>The binary header at the start of every SOUND payload (protocol/v2.md, section 4).</summary>
+public readonly record struct SoundHeader(uint Stream, uint Sequence, ulong SampleIndex)
+{
+    public const int Size = 16;
+
+    public static SoundHeader Parse(ReadOnlySpan<byte> payload, int expectedSamples, out ReadOnlySpan<byte> pcm)
+    {
+        if (payload.Length != Size + expectedSamples * 2)
+            throw new ProtocolException($"SOUND payload is {payload.Length} bytes, expected {Size + expectedSamples * 2}.");
+        pcm = payload[Size..];
+        return new SoundHeader(BinaryPrimitives.ReadUInt32BigEndian(payload),
+            BinaryPrimitives.ReadUInt32BigEndian(payload[4..]), BinaryPrimitives.ReadUInt64BigEndian(payload[8..]));
+    }
+
+    public static byte[] Encode(uint stream, uint sequence, ulong sampleIndex, ReadOnlySpan<short> samples)
+    {
+        var payload = new byte[Size + samples.Length * 2];
+        BinaryPrimitives.WriteUInt32BigEndian(payload, stream);
+        BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(4), sequence);
+        BinaryPrimitives.WriteUInt64BigEndian(payload.AsSpan(8), sampleIndex);
         for (int i = 0; i < samples.Length; i++)
             BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(Size + i * 2), samples[i]);
         return payload;

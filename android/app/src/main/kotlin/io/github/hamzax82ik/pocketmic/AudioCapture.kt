@@ -5,88 +5,87 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Process
-import io.github.hamzax82ik.pocketmic.core.FrameAssembler
-import java.util.concurrent.Executors
-import kotlin.concurrent.thread
+import io.github.hamzax82ik.pocketmic.core.BufferReader
+import io.github.hamzax82ik.pocketmic.core.CaptureLoop
+import io.github.hamzax82ik.pocketmic.core.Recorder
+import io.github.hamzax82ik.pocketmic.core.SoundBuffer
+
+/** What [MicService] needs from a microphone. Tests use a pretend one that never records anything. */
+interface Microphone {
+    val sampleRate: Int
+
+    /** @param onUnproven the phone does not tell how old its sound is, so none of it is sent. */
+    fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit)
+
+    /** Never blocks. No frame is delivered anymore. The microphone is released in the background. */
+    fun stop()
+
+    /** Waits until the microphone is really free. Not for the main thread. */
+    fun awaitReleased(ms: Long): Boolean
+}
 
 /**
- * Reads the microphone on its own thread and delivers complete 10 ms frames.
- * It knows nothing about networks. Create it with [open].
+ * The phone's microphone. It delivers complete 10 ms frames and knows nothing about
+ * networks. The threading is in [CaptureLoop]; this class only talks to Android.
+ * Create it with [open], which can take a moment, so not on the main thread.
  */
 class AudioCapture private constructor(
-    private var record: AudioRecord,
-    val sampleRate: Int,
-    private val noiseSuppression: Boolean,
-) {
-    @Volatile private var running = true
-    private var worker: Thread? = null
-    private val callbackExecutor = Executors.newSingleThreadExecutor()
+    first: AudioRecord, override val sampleRate: Int, noiseSuppression: Boolean,
+) : Microphone {
+    @Volatile private var onSilenced: (Boolean) -> Unit = {}
+    private val loop = CaptureLoop(
+        AndroidRecorder(first), sampleRate, reopen = { create(sampleRate, noiseSuppression)?.let(::AndroidRecorder) },
+    )
 
-    fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit) {
-        worker = thread(name = "pocketmic-capture") {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            try {
-                var attempts = 0
-                while (running) {
-                    val started = System.nanoTime()
-                    readUntilError(onFrame, onSilenced)
-                    record.release()
-                    if (!running) return@thread
-                    // The audio system restarted, for example. Try a few times before giving up.
-                    if (System.nanoTime() - started > 10_000_000_000) attempts = 0
-                    if (++attempts > 5) break
-                    Thread.sleep(500)
-                    record = create(sampleRate, noiseSuppression) ?: break
-                }
-                if (running) onFailed()
-            } finally {
-                record.release()
-                callbackExecutor.shutdown()
-            }
-        }
+    override fun start(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit, onFailed: () -> Unit, onUnproven: () -> Unit) {
+        this.onSilenced = onSilenced
+        loop.start({ Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }, onFrame, onFailed, onUnproven)
     }
 
-    private fun readUntilError(onFrame: (ShortArray) -> Unit, onSilenced: (Boolean) -> Unit) {
+    override fun stop() = loop.stop()
+    override fun awaitReleased(ms: Long): Boolean = loop.awaitReleased(ms)
+
+    private inner class AndroidRecorder(private val record: AudioRecord) : Recorder {
         // Android gives an app silence while a phone call uses the microphone. Tell the user.
-        val callback = if (Build.VERSION.SDK_INT >= 29) {
+        private val callback = if (Build.VERSION.SDK_INT >= 29) {
             object : AudioManager.AudioRecordingCallback() {
                 override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                     onSilenced(configs.any { it.isClientSilenced })
                 }
-            }.also { record.registerAudioRecordingCallback(callbackExecutor, it) }
+            }.also { record.registerAudioRecordingCallback({ task -> task.run() }, it) }
         } else {
             null
         }
-        try {
-            record.startRecording()
-            val assembler = FrameAssembler(sampleRate / 100, onFrame)
-            val buffer = ShortArray(sampleRate / 100)
-            while (running) {
-                val count = record.read(buffer, 0, buffer.size)
-                if (count < 0) return
-                assembler.add(buffer, count)
-            }
-            record.stop()
-        } catch (_: IllegalStateException) {
-            // The recorder could not start or was taken away. The caller decides what to do.
-        } finally {
-            if (Build.VERSION.SDK_INT >= 29 && callback != null) record.unregisterAudioRecordingCallback(callback)
-        }
-    }
 
-    /** Releases the microphone. Waits briefly so that it is really free afterwards. */
-    fun stop() {
-        running = false
-        val thread = worker
-        if (thread != null) {
-            thread.join(1000)
-        } else {
-            // Opened but never started: nobody else would release the microphone.
-            record.release()
-            callbackExecutor.shutdown()
+        private val stamp = AudioTimestamp()
+        private val reader = BufferReader(object : SoundBuffer {
+            override fun take(into: ShortArray, offset: Int, count: Int, wait: Boolean) =
+                record.read(into, offset, count, if (wait) AudioRecord.READ_BLOCKING else AudioRecord.READ_NON_BLOCKING)
+
+            override fun recordedAt(sample: Long): Long? {
+                if (record.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) != AudioRecord.SUCCESS) return null
+                // Counting on from an old time would be wrong, because the two clocks slowly drift apart.
+                if (System.nanoTime() - stamp.nanoTime > 1_000_000_000) return null
+                return stamp.nanoTime + (sample - stamp.framePosition) * 1_000_000_000 / record.sampleRate
+            }
+
+            override val capacity get() = record.bufferSizeInFrames
+        })
+
+        override fun start() {
+            reader.started()                               // first: Android empties its buffer after this
+            record.startRecording()
+        }
+        override fun read(buffer: ShortArray) = reader.read(buffer)
+        override fun recordedSince() = reader.recordedSince
+        override fun stop() = record.stop()
+        override fun release() {
+            if (Build.VERSION.SDK_INT >= 29 && callback != null) record.unregisterAudioRecordingCallback(callback)
+            record.release()                               // also stops it
         }
     }
 

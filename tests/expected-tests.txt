@@ -1,0 +1,74 @@
+# How many tests must run, for each group and class. Read by tests/tools/check-results.mjs.
+# Whoever adds or removes a test changes the number here. That way no test disappears unnoticed.
+
+# Phone core, on any computer. DelayProbe and the four classes called Audit are the reviewer's own tests.
+# SharedRestartProbe is not in this list, see tests/independent/README.md.
+core BufferReaderTest 10
+core CaptureLoopTest 10
+core DeadlineAudit 2
+core DelayProbe 2
+core DiscoveryTest 3
+core MarkerAudit 2
+core MicSessionTest 18
+core MuteTimingTest 8
+core PlaybackBufferTest 8
+core ProtocolTest 8
+core ReadBoundaryAudit 1
+core RecordedWhileMutedTest 15
+core SessionDeadlineTest 12
+core SharedMicrophoneTest 3
+core SpeakerClientTest 20
+core SpeakerDeadlineTest 11
+core SpeakerMuteTest 15
+core StartupAudit 2
+
+# Screens drawn on a computer
+preview ButtonFitTest 1
+preview HomeFactsTest 7
+preview LockPageTest 3
+preview MatrixAudit 1
+preview MeterBallisticsTest 5
+preview ScreenTest 4
+preview SessionCardTest 5
+preview SpeakerFactsTest 8
+preview SpeakerScreenTest 8
+
+# Windows receiver and window
+windows AudioTests 14
+windows ContinuityTests 6
+windows DriftTests 2
+windows FactsTests 5
+windows KeptNameTests 2
+windows MuteBoundaryTests 6
+windows OwnershipTests 10
+windows ProtocolTests 20
+windows SecurityTests 13
+windows ServerTests 12
+windows SetupTests 8
+windows SoundControlTests 13
+windows SpeakerFactsTests 6
+windows SpeakerServerTests 11
+windows SpeakerSharingTests 33
+windows SpeakerWindowTests 7
+windows StorageTests 14
+windows SystemAudioTests 12
+windows WindowTests 6
+
+# On an Android 13 emulator
+app MuteAtStartTest 13
+app OldButtonsTest 9
+app OnDeviceTest 8
+app SwitchDirectionTest 2
+notifications-off NotificationsOffTest 1
+locked-without-notifications LockPageWithoutNotificationsTest 1
+locked LockPageTest 13
+locked NotificationCardTest 7
+speaker SpeakerModeTest 14
+speaker-call SpeakerCallTest 1
+speaker-leave SpeakerRestartTest 1
+speaker-back SpeakerRestartTest 1
+speaker-locked SpeakerLockTest 3
+update-save KeptPairingTest 1
+update-load KeptPairingTest 1
+update-change KeptPairingTest 1
+update-changed KeptPairingTest 1

@@ -1,5 +1,6 @@
 package io.github.hamzax82ik.pocketmic
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
@@ -28,6 +29,7 @@ class PairedLaptop(
 
 /** Stores settings and the paired laptop. The credential is encrypted with an Android Keystore key. */
 class PairingStore(context: Context) {
+    // This name and KEY_NAME are older than the name Duovaaz. New ones would forget the paired laptop.
     private val prefs = context.applicationContext.getSharedPreferences("pocketmic", Context.MODE_PRIVATE)
 
     val deviceId: String
@@ -39,6 +41,21 @@ class PairingStore(context: Context) {
     var transport: Transport
         get() = if (prefs.getString("transport", null) == "BLUETOOTH") Transport.BLUETOOTH else Transport.WIFI
         set(value) = prefs.edit { putString("transport", value.name) }
+
+    /** The last chosen direction, or null as long as nobody has chosen one. */
+    var speakerMode: Boolean?
+        get() = if (prefs.contains("speakerMode")) prefs.getBoolean("speakerMode", false) else null
+        set(value) = prefs.edit { if (value == null) remove("speakerMode") else putBoolean("speakerMode", value) }
+
+    /** True from the first pairing until the user has chosen a direction. */
+    var askForMode: Boolean
+        get() = prefs.getBoolean("askForMode", false)
+        set(value) = prefs.edit { putBoolean("askForMode", value) }
+
+    /** Android's question about notifications was shown once in Speaker mode. */
+    var askedForNotifications: Boolean
+        get() = prefs.getBoolean("askedForNotifications", false)
+        set(value) = prefs.edit { putBoolean("askedForNotifications", value) }
 
     var gainDb: Float
         get() = prefs.getFloat("gainDb", 0f)
@@ -54,28 +71,35 @@ class PairingStore(context: Context) {
         set(value) = prefs.edit { putBoolean("highQualityBluetooth", value) }
 
     fun load(): PairedLaptop? {
-        val fingerprint = prefs.getString("fingerprint", null) ?: return null
+        val fingerprint = try {
+            Base64.decode(prefs.getString("fingerprint", null) ?: return null, Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (fingerprint.size != 32) return null            // damaged: the phone has to pair again
         val credential = prefs.getString("credential", null)?.let { decrypt(it) } ?: return null
         return PairedLaptop(
             prefs.getString("name", null) ?: "Laptop",
             prefs.getString("hosts", "").orEmpty().split(' ').filter { it.isNotEmpty() },
             prefs.getInt("port", 8765),
-            Base64.decode(fingerprint, Base64.NO_WRAP),
+            fingerprint,
             credential,
             prefs.getString("bluetooth", null),
         )
     }
 
-    fun save(laptop: PairedLaptop) = prefs.edit(commit = true) {
-        putString("name", laptop.name)
-        putString("hosts", laptop.hosts.joinToString(" "))
-        putInt("port", laptop.port)
-        putString("fingerprint", Base64.encodeToString(laptop.fingerprint, Base64.NO_WRAP))
-        putString("credential", encrypt(laptop.credential))
-        putString("bluetooth", laptop.bluetoothAddress)
-    }
+    /** Returns false if the phone could not store it. Writes to the disk, so not for the main thread. */
+    @SuppressLint("UseKtx") // The short form does not tell whether it worked.
+    fun save(laptop: PairedLaptop): Boolean = prefs.edit()
+        .putString("name", laptop.name)
+        .putString("hosts", laptop.hosts.joinToString(" "))
+        .putInt("port", laptop.port)
+        .putString("fingerprint", Base64.encodeToString(laptop.fingerprint, Base64.NO_WRAP))
+        .putString("credential", encrypt(laptop.credential))
+        .putString("bluetooth", laptop.bluetoothAddress)
+        .commit()
 
-    /** Remembers where the laptop was found, so the next start is faster. */
+    /** Remembers where the paired laptop was found, so the next start is faster. */
     fun rememberAddress(host: String, port: Int) {
         val hosts = prefs.getString("hosts", "").orEmpty().split(' ').filter { it.isNotEmpty() && it != host }
         prefs.edit {

@@ -18,6 +18,7 @@ public sealed class ServerTests : IAsyncLifetime
     private readonly CancellationTokenSource _stop = new();
     private readonly PairingManager _pairing = new(TimeProvider.System);
     private readonly PlaybackPipeline _pipeline = new();
+    private readonly FakeOutput _output = new();
     private readonly List<string> _log = [];
     private DeviceStore _devices = null!;
     private ReceiverIdentity _identity = null!;
@@ -30,7 +31,7 @@ public sealed class ServerTests : IAsyncLifetime
         _identity = ReceiverIdentity.LoadOrCreate(_folder.Path);
         _devices = new DeviceStore(_folder.Path);
         void Log(string line) { lock (_log) _log.Add(line); }
-        _server = new ReceiverServer(_identity, _devices, _pairing, _pipeline, Log);
+        _server = new ReceiverServer(_identity, _devices, _pairing, new SoundControl(_pipeline, _output), Log);
         _tcp = new TcpTransport(_server, _identity.Fingerprint, 0, Log);
         _running = _tcp.RunAsync(_stop.Token);
         await Until(() => _tcp.Problem is null);
@@ -231,14 +232,15 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Contains("6 seconds", _server.LastDisconnectReason);
     }
 
+    /// <summary>Speaker mode needs no virtual cable, so pairing must not need one either.</summary>
     [Fact]
-    public async Task Missing_sound_device_is_reported_without_using_up_the_code()
+    public async Task Without_a_sound_device_a_phone_can_pair_but_not_use_its_microphone()
     {
         _server.OutputProblem = () => "No virtual cable.";
-        string code = _pairing.Open().Code;
-        await AssertRejected(await Connect("p", "code", code), "internal", retry: true);
+        string credential = await PairPhone();
+        await AssertRejected(await Connect("phone-1", "credential", credential), "internal", retry: true);
         _server.OutputProblem = () => null;
-        await using var phone = await Connect("p", "code", code);
+        await using var phone = await Connect("phone-1", "credential", credential);
         await phone.Expect(MessageType.Ready, MessageJson.Default.ReadyMessage);
     }
 
@@ -250,50 +252,5 @@ public sealed class ServerTests : IAsyncLifetime
         string credential = (await phone.Expect(MessageType.Ready, MessageJson.Default.ReadyMessage)).Credential!;
         lock (_log)
             Assert.All(_log, l => { Assert.DoesNotContain(offer.Token, l); Assert.DoesNotContain(credential, l); Assert.DoesNotContain(offer.Code, l); });
-    }
-
-    /// <summary>A minimal phone. It pins the certificate like the real app.</summary>
-    private sealed class Phone(TcpClient tcp, SslStream tls) : IAsyncDisposable
-    {
-        private readonly FrameReader _reader = new(tls);
-
-        public static async Task<Phone> OpenAsync(int port, byte[] fingerprint)
-        {
-            var tcp = new TcpClient { NoDelay = true };
-            await tcp.ConnectAsync(IPAddress.Loopback, port);
-            var tls = new SslStream(tcp.GetStream(), false,
-                (_, cert, _, _) => SHA256.HashData(cert!.GetRawCertData()).SequenceEqual(fingerprint));
-            await tls.AuthenticateAsClientAsync("pocketmic");
-            return new Phone(tcp, tls);
-        }
-
-        public Task Send<T>(MessageType type, T message, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) =>
-            tls.WriteAsync(MessageJson.Encode(type, message, info)).AsTask();
-
-        public Task SendAudio(uint sequence, int samples, short value)
-        {
-            var pcm = new short[samples];
-            Array.Fill(pcm, value);
-            return tls.WriteAsync(FrameWriter.Encode(MessageType.Audio,
-                AudioHeader.Encode(sequence, sequence * (ulong)samples, pcm))).AsTask();
-        }
-
-        public async Task<T> Expect<T>(MessageType type, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) where T : class
-        {
-            using var timeout = new CancellationTokenSource(5000);
-            while (await _reader.ReadAsync(timeout.Token) is { } frame)
-            {
-                if (frame.Type == MessageType.Ping && type != MessageType.Ping) continue;
-                Assert.Equal(type, frame.Type);
-                return MessageJson.Decode(frame, info);
-            }
-            throw new EndOfStreamException("The server closed the connection.");
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await tls.DisposeAsync();
-            tcp.Dispose();
-        }
     }
 }

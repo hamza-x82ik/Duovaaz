@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,13 +31,14 @@ jobs:
       - name: Build the apps
         working-directory: windows
         run: |
-          dotnet publish PocketMic.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ../dist/PocketMic
-          Copy-Item ../LICENSE, ../THIRD_PARTY_NOTICES.md ../dist/PocketMic
-          Copy-Item -Recurse ../licenses ../dist/PocketMic/licenses
+          dotnet publish PocketMic.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ../dist/Duovaaz
+          Copy-Item ../LICENSE, ../THIRD_PARTY_NOTICES.md ../dist/Duovaaz
+          Copy-Item -Recurse ../licenses ../dist/Duovaaz/licenses
       - uses: actions/upload-artifact@v5
         with:
-          name: PocketMic-windows-x64-unsigned
-          path: dist/PocketMic
+          name: Duovaaz-windows-x64-unsigned
+          path: dist/Duovaaz
+          if-no-files-found: error
       - name: Start the packaged app
         run: ./scripts/smoke-windows.ps1
       - uses: actions/upload-artifact@v5
@@ -42,6 +46,7 @@ jobs:
         with:
           name: windows-screenshot
           path: dist/screenshot.png
+          if-no-files-found: error
 
   # Only checks that the package is correct. Nothing is sent to Microsoft.
   store-package:
@@ -53,21 +58,33 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: windows/global.json
+      - name: Test the rules that judge the certification report
+        shell: powershell
+        run: ./tests/certification/run.ps1
       - name: Build the unsigned package
         shell: powershell
         run: ./scripts/build-msix.ps1
       - uses: actions/upload-artifact@v5
         with:
-          name: PocketMic-store-package-test-identity
-          path: dist/store/PocketMic-store-unsigned.msix
-      - name: Install, start, check and remove it
+          name: Duovaaz-store-package-test-identity
+          path: dist/store/Duovaaz-store-unsigned.msix
+          if-no-files-found: error
+      - name: Install, start and remove it
+        id: install
         shell: powershell
         run: ./scripts/test-msix.ps1
+      # Missing evidence fails too. A pass does not mean that Microsoft accepts the app.
+      - name: Judge the certification report
+        if: always() && steps.install.outcome != 'skipped'
+        shell: powershell
+        run: ./scripts/check-certification.ps1
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: certification-kit-report
-          path: dist/store/certification-kit.xml
+          path: |
+            dist/store/certification-kit.xml
+            dist/store/listing-picture.png
           if-no-files-found: ignore
 
   android:
@@ -76,6 +93,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+      - name: No forgotten PocketMic, and no lost pairing
+        run: node tests/branding/check.mjs
       - uses: actions/setup-java@v5
         with:
           distribution: microsoft
@@ -83,12 +102,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Tests, lint, debug APK and unsigned release APK
         working-directory: android
-        run: ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleRelease --continue
+        run: ./gradlew :core:test :ui-preview:test :app:lintDebug :app:assembleDebug :app:assembleRelease -Pcommit=${{ github.sha }} --continue
+      - name: Did every expected test run?
+        run: |
+          node --test tests/tools/check-results.test.mjs
+          node tests/tools/check-results.mjs core android/core/build/test-results/test
+          node tests/tools/check-results.mjs preview android/ui-preview/build/test-results/test
+      # Everybody can download from here, so never the debug APK. Android refuses this one until
+      # the owner has signed it, see docs/ANDROID_RELEASES.md.
+      - name: Checksum of the unsigned APK
+        run: sha256sum android/app/build/outputs/apk/release/app-release-unsigned.apk
       - uses: actions/upload-artifact@v5
         if: success()
         with:
-          name: PocketMic-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Duovaaz-android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
@@ -109,6 +138,8 @@ jobs:
           distribution: microsoft
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - name: Test the rules that judge the sound
+        run: node --test tests/e2e/checks.test.mjs
       - name: Build both sides
         shell: bash
         run: |
@@ -118,10 +149,18 @@ jobs:
           wait $first
       - name: Run the scenarios
         run: node tests/e2e/run.mjs
+      - name: Run the scenarios of Speaker mode
+        if: success() || failure()
+        run: node tests/e2e/speaker.mjs
 
   android-13:
-    name: App on an Android 13 emulator
+    # Four emulators at the same time: for the app, locked with a PIN, for updates, and for Speaker mode.
+    name: App on an Android 13 emulator (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, locked phone, update, speaker]
     timeout-minutes: 20
     env:
       ANDROID_AVD_HOME: /home/runner/avd
@@ -152,21 +191,147 @@ jobs:
           done
           echo "The emulator did not start in time."; exit 1
       - name: Tests on the emulator
+        if: matrix.part == 'app'
         working-directory: android
-        run: ./gradlew :app:connectedDebugAndroidTest
+        run: |
+          ./gradlew :app:connectedDebugAndroidTest
+          node ../tests/tools/check-results.mjs app app/build/outputs/androidTest-results/connected/debug
+      - name: Test with notifications turned off
+        if: matrix.part == 'app'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:installDebug :app:installDebugAndroidTest -q)
+          $adb shell pm grant $app android.permission.RECORD_AUDIO
+          $adb shell pm revoke $app android.permission.POST_NOTIFICATIONS
+          mkdir -p results
+          $adb shell am instrument -w -r -e class $app.NotificationsOffTest $app.test/androidx.test.runner.AndroidJUnitRunner > results/notifications-off.txt
+          node tests/tools/check-results.mjs notifications-off results/notifications-off.txt || { cat results/notifications-off.txt; exit 1; }
+      # Sets a PIN and presses the buttons on the real lock screen. Same screen size as the design.
+      - name: Tests on a phone locked with a PIN
+        if: matrix.part == 'locked phone'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:installDebug :app:installDebugAndroidTest -q)
+          $adb shell wm size 1080x2400
+          $adb shell wm density 480
+          $adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+          sleep 3
+          mkdir -p results
+          run() {
+            $adb shell am instrument -w -r -e class "$2" $app.test/androidx.test.runner.AndroidJUnitRunner > results/$1.txt
+            node tests/tools/check-results.mjs $1 results/$1.txt || { cat results/$1.txt; return 1; }
+          }
+          # Denied first: a test may allow notifications, but it cannot take them away.
+          $adb shell pm revoke $app android.permission.POST_NOTIFICATIONS
+          failed=0
+          run locked-without-notifications $app.LockPageWithoutNotificationsTest || failed=1
+          run locked $app.NotificationCardTest,$app.LockPageTest || failed=1
+          exit $failed
+      # The microphone stays forbidden until the last test, whose base class allows it.
+      - name: Speaker mode without the microphone
+        if: matrix.part == 'speaker'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:installDebug :app:installDebugAndroidTest -q)
+          $adb shell wm size 1080x2400
+          $adb shell wm density 480
+          $adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+          sleep 3
+          mkdir -p results
+          run() {
+            $adb shell am instrument -w -r -e class "$2" $app.test/androidx.test.runner.AndroidJUnitRunner > results/$1.txt
+            node tests/tools/check-results.mjs $1 results/$1.txt || { cat results/$1.txt; return 1; }
+          }
+          failed=0
+          run speaker $app.SpeakerModeTest || failed=1
+          run speaker-locked $app.SpeakerLockTest || failed=1     # before the call, which leaves a card of its own
+          # A real call from the emulator's own exchange, when the test asks for it.
+          wait_for() { for i in $(seq 1 60); do $adb shell ls /data/local/tmp/$1 > /dev/null 2>&1 && return; sleep 0.5; done; }
+          $adb shell rm -f /data/local/tmp/call-now /data/local/tmp/hang-up-now
+          (wait_for call-now; $adb emu gsm call 5550100; wait_for hang-up-now; $adb emu gsm cancel 5550100) &
+          run speaker-call $app.SpeakerCallTest || failed=1
+          run speaker-leave $app.SpeakerRestartTest#leave || failed=1
+          run speaker-back $app.SpeakerRestartTest#comeBack || failed=1
+          exit $failed
+      # The last version that was called PocketMic is commit 1e43b58.
+      - name: Update from PocketMic to Duovaaz keeps the paired laptop
+        if: matrix.part == 'update'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          git fetch --depth 1 origin 1e43b581e16283a3ec632336829b1d5b1d69d16b
+          git worktree add -q ../old FETCH_HEAD
+          (cd ../old/android && ./gradlew :app:assembleDebug -q)
+          (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -q)
+          mkdir -p results
+          run() {
+            $adb shell am instrument -w -r -e class "$app.KeptPairingTest#$1" $app.test/androidx.test.runner.AndroidJUnitRunner > results/update-$1.txt
+            node tests/tools/check-results.mjs update-$1 results/update-$1.txt || { cat results/update-$1.txt; return 1; }
+          }
+          $adb install ../old/android/app/build/outputs/apk/debug/app-debug.apk
+          $adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          run save
+          $adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          run load
+          # Ordinary changes in the app, then Android ends the app completely. Is everything still there?
+          run change
+          $adb shell am force-stop $app
+          run changed
+          $adb uninstall $app.test
+          $adb uninstall $app
+      # The same steps as for a real release, but with keys that exist only for these minutes.
+      - name: Sign, install and update the release app
+        if: matrix.part == 'update'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:assembleRelease :apk-sign:installDist -q)
+          refuse() { if "$@"; then echo "This should have been refused."; exit 1; fi; }
+          sign=android/apk-sign/build/install/apk-sign/bin/apk-sign
+          apks=android/app/build/outputs/apk
+          for name in first other; do
+            keytool -genkeypair -keystore $name.jks -alias test -keyalg EC -groupname secp256r1 -validity 2 -dname "CN=Test only" -storepass test-only
+            echo test-only | $sign sign $apks/release/app-release-unsigned.apk $name.apk $name.jks
+            $sign check $name.apk
+          done
+          refuse $sign check $apks/release/app-release-unsigned.apk
+          refuse $sign check $apks/debug/app-debug.apk
+          $adb install first.apk
+          $adb shell wm dismiss-keyguard
+          $adb shell am start -W -n $app/.MainActivity
+          sleep 5
+          $adb shell screencap -p /data/local/tmp/pocketmic-release.png
+          $adb shell uiautomator dump /data/local/tmp/window.xml
+          $adb shell cat /data/local/tmp/window.xml | grep -q 'Use this phone as your laptop'
+          $adb install -r first.apk
+          refuse $adb install -r other.apk
+          $adb shell pm list packages | grep -q $app
       - name: Collect results and screenshots
         if: always()
         run: |
           grep -hoE '<testsuite [^>]*|<testcase name="[^"]*"' android/app/build/outputs/androidTest-results/connected/debug/*.xml || true
           mkdir -p screenshots
-          for name in live not-paired; do
-            timeout 20 $ANDROID_HOME/platform-tools/adb pull /data/local/tmp/pocketmic-$name.png screenshots/ || true
+          adb=$ANDROID_HOME/platform-tools/adb
+          for file in $(timeout 20 $adb shell 'ls /data/local/tmp/pocketmic-*.png' | tr -d '\r'); do
+            timeout 20 $adb pull $file screenshots/ || true
           done
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: android-screenshots
+          name: android-screenshots-${{ matrix.part }}
           path: screenshots
+      # What each single test reported, also for the runs that passed.
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-results-${{ matrix.part }}
+          path: |
+            results
+            android/app/build/outputs/androidTest-results/connected/debug/*.xml
+          if-no-files-found: error
       - name: Emulator output
         if: failure()
         run: |
@@ -176,5 +341,11 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
-          name: emulator-reports
+          name: failed-screen-${{ matrix.part }}
+          path: screenshots/pocketmic-failed.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: emulator-reports-${{ matrix.part }}
           path: android/app/build/reports/androidTests

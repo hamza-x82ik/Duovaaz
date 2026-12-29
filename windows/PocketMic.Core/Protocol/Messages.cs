@@ -14,7 +14,14 @@ public sealed record AuthInfo(string Kind, string Value)
 
 public sealed record HelloMessage(
     int Version, string DeviceId, string DeviceName, AuthInfo Auth,
-    string Codec, int SampleRate, int Channels, int FrameMs, bool Muted);
+    string Codec, int SampleRate, int Channels, int FrameMs, bool Muted)
+{
+    /// <summary>"speaker" in version 2. Version 1 is always the microphone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Mode { get; init; }
+
+    /// <summary>Version 2: the session that was interrupted.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Resume { get; init; }
+}
 
 public sealed record ReadyMessage(
     int Version, string ReceiverName, string Codec, int SampleRate, int Channels, int FrameMs,
@@ -28,6 +35,30 @@ public sealed record StopMessage(string? Reason);
 public sealed record PingMessage(long Id, bool Reply);
 public sealed record ErrorMessage(string Code, string Message, bool Retry);
 
+// Speaker mode, protocol/v2.md.
+
+public sealed record SpeakerReadyMessage(int Version, string Mode, string ReceiverName);
+
+/// <summary>ASK and ACCEPT.</summary>
+public sealed record SessionMessage(string Session);
+public sealed record StartMessage(string Session, uint Stream, string Codec, int SampleRate, int Channels, int FrameMs);
+public sealed record MarkMessage(string Session, long Mark);
+
+/// <summary>HOLD and END.</summary>
+public sealed record ReasonMessage(string Session, string Reason);
+
+/// <summary>What the phone does with the sound. The numbers are only for the diagnostics.</summary>
+public sealed record ReportMessage(
+    string Session, string State, bool Muted, string Output, int Volume,
+    double BufferMs, double OutputMs, double FirstSoundMs, long Lost, long Underflows, double DroppedMs, double Ppm)
+{
+    /// <summary>The phone's hardware consumes sound, also if it is silent or muted.</summary>
+    [JsonIgnore] public bool IsPlaying => State is "playing" or "quiet" or "muted";
+
+    /// <summary>The phone cannot play now. Nothing may be captured meanwhile.</summary>
+    [JsonIgnore] public bool IsPaused => State is "call" or "focus" or "no_output";
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(HelloMessage))]
 [JsonSerializable(typeof(ReadyMessage))]
@@ -35,6 +66,12 @@ public sealed record ErrorMessage(string Code, string Message, bool Retry);
 [JsonSerializable(typeof(StopMessage))]
 [JsonSerializable(typeof(PingMessage))]
 [JsonSerializable(typeof(ErrorMessage))]
+[JsonSerializable(typeof(SpeakerReadyMessage))]
+[JsonSerializable(typeof(SessionMessage))]
+[JsonSerializable(typeof(StartMessage))]
+[JsonSerializable(typeof(MarkMessage))]
+[JsonSerializable(typeof(ReasonMessage))]
+[JsonSerializable(typeof(ReportMessage))]
 public sealed partial class MessageJson : JsonSerializerContext
 {
     public static byte[] Encode<T>(MessageType type, T message, JsonTypeInfo<T> info) =>
