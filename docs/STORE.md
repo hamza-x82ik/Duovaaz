@@ -1,17 +1,15 @@
 # Microsoft Store: findings and preparation
 
-Checked on 23 December 2026, extended for Speaker mode on 29 December. **Nothing has been submitted, registered or paid.**
+Checked on 23 December 2026, updated on 30 December. The account is verified and the name **Duovaaz** is reserved. **Nothing has been submitted or paid.**
 The texts to copy into the forms are in [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 
 ## Short answer
 
 | Question | Answer |
 |---|---|
-| Can a person in Pakistan register? | Very probably. Microsoft's [older list of countries][list] names Pakistan (1,959 PKR for a person). Registration is now [free in nearly 200 markets][free], but no current page lists them. One person from Moldova [reported][moldova] that their country was missing, so only the country list in the form is proof. |
-| Is a CNIC accepted? | Not confirmed. Microsoft accepts a [passport, driving licence or identity card][verify] and does not name the CNIC. |
 | Which modes does the package contain? | **Microphone and Speaker**, one at a time. Only the microphone needs VB-CABLE, and only for other programs. |
 | Does VB-CABLE break the rules? | It needs Microsoft's agreement, case by case. At least two similar apps got it in late 2026. |
-| Can it be published? | Probably. The old name was taken, the new one is **Duovaaz**. |
+| Can it be published? | Probably, once the blockers below are gone. |
 | Private testing? | Yes, with a private audience. The certification is the same. |
 | Cost? | Nothing: no registration fee, no certificate. |
 
@@ -19,11 +17,17 @@ The texts to copy into the forms are in [STORE_SUBMISSION.md](STORE_SUBMISSION.m
 
 | # | Blocker | Who |
 |---|---|---|
-| 1 | **The name Duovaaz is not reserved yet**, and the trademark check is open | Owner |
-| 2 | **No account yet**, so the three identity values for the package are missing | Owner registers |
-| 3 | **The testers cannot get the phone app.** Policy 10.3 says the product must be testable, and the description promises a phone app. A download that they can reach is needed, planned as a signed GitHub pre-release, see [ANDROID_RELEASES.md](ANDROID_RELEASES.md) | Owner creates the key and allows the publication |
-| 4 | **The driver rule** needs a yes from Microsoft | Microsoft |
-| 5 | **Never used on real devices**, neither as a microphone nor as a speaker. Policy 10.1.2 wants a fully functional product. The private release is meant for this test, so every sentence of the listing must stay careful | Owner tests |
+| 1 | **Microsoft's testers cannot get the phone app.** Policy 10.3 says the product must be testable. The notes need a link to an APK that opens without signing in | Owner, see below |
+| 2 | **The driver rule** needs a yes from Microsoft. It can only be asked by submitting | Microsoft |
+| 3 | **Never used on real devices**, neither as a microphone nor as a speaker. Policy 10.1.2 wants a fully functional product. This does not stop the form, but it can lead to a refusal | Owner tests |
+
+For blocker 1 there are two ways. Both are the owner's decision:
+
+- **Only for Microsoft's testers:** put the signed test APK into your own cloud storage, share it by link, and write the link
+  only into the notes for certification. It has a test key, so it would later have to be replaced by hand.
+- **The lasting way:** create the permanent key and publish a pre-release, see [ANDROID_RELEASES.md](ANDROID_RELEASES.md).
+
+Not a blocker, but open: the formal trademark check, and VB-Audio's answer about the driver.
 
 The independent review is finished: the interface and both modes were approved, and everything is on `main`.
 
@@ -36,11 +40,21 @@ The independent review is finished: the interface and both modes were approved, 
    consider it case by case for **WHCP certified** drivers. The need must be named in the
    certification notes.
 
+What needs the driver, checked in the program on 30 December 2026:
+
+| Function | VB-CABLE? |
+|---|---|
+| Another program (calls, games, recording) uses the phone as its microphone | **Yes**, or a similar virtual cable |
+| Hearing the phone's voice on another output, for example headphones | No |
+| Speaker mode | No |
+| Pairing, connection, Mute, level, volume | No |
+| *Test microphone path* | No, it checks any output. Only with the cable does it record from a recording device |
+
 What is known about VB-CABLE:
 
 - **WHCP: not confirmed.** Another project [reports][micbridge] that its driver catalog is
   signed by Microsoft. That can also be the simpler *attestation* signature. Only VB-Audio
-  can say it. A question to them is in [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
+  or a look at the signature inside its download can settle it. A question to them is in [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 - **Use version 3.5.2.0 or newer.** Older ones have a serious security hole, see below.
 - Since April 2026, Windows 11 [trusts by default only drivers from the WHCP programme and
   an allow list][kernel]. If Windows refuses VB-CABLE one day, Duovaaz cannot reach other apps.
@@ -56,7 +70,6 @@ How Duovaaz stays on the safe side:
 - It never contains, downloads or installs the driver.
 - It works without it: the user can choose any other sound output.
 - It names the need openly, in the description and in the notes.
-
 - Speaker mode does not need it at all.
 
 The button that was called *Install the cable* is now **Open VB-Audio's website**, because that is
@@ -76,7 +89,8 @@ Checked again on 23 December 2026 in the official records: [CVE-2026-124019][cve
 | Who says so | The [CVE record][cverecord] by [VulnCheck][vulncheck], published on 16 November 2026, also listed by NVD, whose own analysis is still open |
 | What VB-Audio says | Its page offers a new package, Pack46 of November 2026, but does not mention the hole or the driver's version |
 
-That Pack46 contains 3.5.2.0 comes from another project and not from VB-Audio. So users should look
+On 30 December, VB-Audio's page names version 3.5.2.0 only in the file names of its paid cables (A+B and C+D).
+That Pack46 contains 3.5.2.0 comes from another project. So users should look
 at the version in Device Manager after the installation, as [INSTALL.md](INSTALL.md) explains.
 
 ## Speaker mode in the Store
@@ -101,20 +115,8 @@ Microsoft has not been asked. The texts for the form are in [STORE_SUBMISSION.md
 The first name, PocketMic, is taken by [an app that does the same job][other]. The owner chose
 **Duovaaz** and found no obvious app or company with exactly this name. On 23 December 2026 there
 was also none in the Microsoft Store, Google Play, Apple's App Store or among GitHub projects.
-Only the reservation in Partner Center proves that the name is free there. A formal trademark
+On 30 December 2026 the name was reserved in Partner Center, so it is free there. A formal trademark
 check is still open. What changed and what did not is in [RENAMING.md](RENAMING.md).
-
-## Registration
-
-Only the owner can do this, because it needs an identity check and agreeing to terms.
-
-- Start at <https://storedeveloper.microsoft.com> with a personal Microsoft account and choose
-  **Individual**. Other entrances still show the old paid way. If a page asks for a card, stop.
-- First look for Pakistan in the country list. If it is missing, do not choose another country.
-- Prepare the original ID and a phone for the selfie. The name in the account must match the
-  ID exactly and in the same script. Take a document with English text. The passport is the safest.
-- An individual account cannot become a company account later.
-- If it fails, write to the support address shown there. Do not try many times.
 
 ## Backup to OneDrive must be off
 
@@ -150,17 +152,16 @@ checklist of [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 | Screen scale | **Changed on 23 December:** now also declared in the program file. Microsoft's kit no longer warns about it |
 | Uninstall | **New test, passes:** settings and identity disappear with the app |
 | Name | Duovaaz. The build script refuses the old name and files that still have it |
-| Identity | Test values until the account exists |
+| Identity | The real one from Partner Center, in `packaging/msix/identity.psd1` |
+| Other packages | None needed. The .NET runtime is inside |
 
 `scripts/build-msix.ps1` builds the unsigned package and uploads nothing.
+`scripts/check-msix.ps1` opens the finished file and compares identity, version, capabilities and contents with the plan.
 `scripts/test-msix.ps1` installs, starts, photographs and removes it on a GitHub machine and
 runs Microsoft's *Windows App Certification Kit*. On 23 December 2026 **all required checks
 passed without a warning**. One optional check fails (*Blocked executables*), because parts of
 the .NET runtime can start other programs. Our verdict therefore stays REVIEW. Passing this kit does not mean that Microsoft will approve the app.
 
-[list]: http://web.archive.org/web/20240530232840/https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/account-types-locations-and-fees
-[free]: https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/
-[verify]: https://learn.microsoft.com/en-us/partner-center/enroll/complete-identity-verification
 [policy]: https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 [other]: https://apps.microsoft.com/detail/9P660J3VWXGS
 [phoneinput]: https://apps.microsoft.com/detail/9P9P5HVNBCF3
