@@ -25,6 +25,8 @@ description inside the Store package changed. The results of Speaker mode are in
 The Store package with the real identity was built and tested on 30 December 2026 at `9b1c300`, branch `feat/store-identity`,
 with unchanged app code. In that run one emulator test of the phone app failed: a sound level was reported after Mute in
 Speaker mode. The cause is not confirmed, see KNOWN_ISSUES.md. All other tests passed. The run was not repeated to make it green.
+On 31 December 2026 the branch was merged into `main` (`1608faf`), again without a change to the apps. All tests passed there,
+also the one that had failed. That does not settle the open point.
 
 | What | Result |
 |---|---|
