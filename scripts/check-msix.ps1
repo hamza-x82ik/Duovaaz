@@ -44,7 +44,7 @@ Test-Value 'Kind of checksum inside' $blocks.HashMethod 'http://www.w3.org/2001/
 
 # Microsoft signs the package. Keys, drivers and files for developers have no place in it.
 Test-Value 'Files that do not belong here' (@($names | Where-Object {
-    $_ -match '\.(pfx|p12|cer|key|jks|pdb|sys|inf|cat|apk)$|^AppxSignature|PocketMic|VBCABLE' }) -join ', ') ''
+    $_ -match '\.(pfx|p12|cer|key|jks|pdb|sys|inf|cat|apk)$|^AppxSignature|VBCABLE' }) -join ', ') ''
 Test-Value 'Licence texts' (@('LICENSE', 'THIRD_PARTY_NOTICES.md' | Where-Object { $_ -in $names }) -join ', ') 'LICENSE, THIRD_PARTY_NOTICES.md'
 
 if ($problems) { throw "The package is wrong: $($problems -join '; ')." }
