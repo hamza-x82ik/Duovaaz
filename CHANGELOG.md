@@ -18,6 +18,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   0.1 seconds from a muted time could be heard after Unmute, and a question could still be answered a moment after its
   60 seconds.
 
+### Microsoft Store
+
+- The Store package has the real identity from Partner Center. The build compares the finished package with it.
+- The build takes the pictures for the Store page from the real installed app.
+- The texts describe a private submission, and which functions need VB-CABLE.
+
 ### Renamed
 
 - **PocketMic is now called Duovaaz**, in both apps, the console program, the Store package and

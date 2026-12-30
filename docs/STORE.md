@@ -158,9 +158,9 @@ checklist of [STORE_SUBMISSION.md](STORE_SUBMISSION.md).
 `scripts/build-msix.ps1` builds the unsigned package and uploads nothing.
 `scripts/check-msix.ps1` opens the finished file and compares identity, version, capabilities and contents with the plan.
 `scripts/test-msix.ps1` installs, starts, photographs and removes it on a GitHub machine and
-runs Microsoft's *Windows App Certification Kit*. On 23 December 2026 **all required checks
+runs Microsoft's *Windows App Certification Kit*. On 30 December 2026, with the real identity, **all 13 required checks
 passed without a warning**. One optional check fails (*Blocked executables*), because parts of
-the .NET runtime can start other programs. Our verdict therefore stays REVIEW. Passing this kit does not mean that Microsoft will approve the app.
+the .NET runtime can start other programs, and Duovaaz itself uses this to open VB-Audio's website. Our verdict therefore stays REVIEW. Passing this kit does not mean that Microsoft will approve the app.
 
 [policy]: https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 [other]: https://apps.microsoft.com/detail/9P660J3VWXGS

@@ -47,6 +47,10 @@
   - The app asks Android for the phone speaker or the headphones, but does not check at the start whether Android really
     follows. The independent reviewer noted this. It has to be tried with real headphones, see C9 to C11 in
     docs/A32_CHECKLIST.md.
+  - The level value can come late after Mute. The player notes the level after it asked Android for the volume. If Android
+    answers slowly, one value from before the Mute appears a little later. Nothing is heard: the output is silent at once,
+    and the screen hides the meter while muted. One emulator test most likely failed because of this on 30 December 2026
+    (`fastSwitchesKeepBothDirectionsApart`). An experiment that delays the answer gives the same value. Not corrected yet.
   - After a lost connection the PC records again by itself for up to 60 seconds, because both users had agreed to this session.
 - If Android itself ends the microphone's service in the very moment in which the status changes, the notification
   could stay although the microphone is off. Found by reading the code, not reproduced. In Speaker mode this is corrected.

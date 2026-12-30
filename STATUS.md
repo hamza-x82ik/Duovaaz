@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 29 December 2026, version 0.1.0 (unreleased).
+Last updated: 31 December 2026, version 0.1.0 (unreleased).
 
 What the words mean:
 
@@ -22,6 +22,10 @@ machine, sound can still be lost in the first half second (D07, see KNOWN_ISSUES
 Results from GitHub Actions on 29 December 2026 for the merge `a56b9d8`. After it only documents, links and the
 description inside the Store package changed. The results of Speaker mode are in "Phase 7" below.
 
+The Store package with the real identity was built and tested on 30 December 2026 at `9b1c300`, branch `feat/store-identity`,
+with unchanged app code. In that run one emulator test of the phone app failed: a late value of the level meter after Mute in
+Speaker mode, see KNOWN_ISSUES.md. All other tests passed. The run was not repeated to make it green.
+
 | What | Result |
 |---|---|
 | Windows tests, both modes | 200 of 200 pass |
@@ -37,7 +41,7 @@ description inside the Store package changed. The results of Speaker mode are in
 | Old name | Not left anywhere by mistake, and every name that protects data is still there |
 | App on an Android 13 emulator | 54 of 54 tests of the microphone pass, and 4 more for the update: mute, stop and unlock on a phone locked with a PIN, unmute only with that PIN, hidden details, pairing, rotation, notifications off, TLS, encrypted storage, microphone, screen off, mute at every moment of the start, reconnection, quick restarts (simulated laptop, for the mute tests also a pretend microphone) |
 | Windows app | Starts on a GitHub machine, window opens, port answers. Not tested with a sound device |
-| Microsoft Store package | Unsigned, test identity. A test-signed copy installs, starts and uninstalls without leftovers on a GitHub machine. Microsoft's certification kit: all required checks pass, one optional check fails, verdict REVIEW, see docs/STORE.md. **Nothing submitted**, the open points are listed there |
+| Microsoft Store package | Unsigned, with the real identity from Partner Center, version 1.0.0.0. A test-signed copy installs, starts and uninstalls without leftovers on a GitHub machine. Microsoft's certification kit: all required checks pass, one optional check fails, verdict REVIEW, see docs/STORE.md. **Nothing submitted**, the open points are listed there |
 | Known flaws in libraries | None found in the NuGet and OSV databases |
 
 The tag `checkpoint-2026-12-22` marks the first version that passed every automated
@@ -96,7 +100,7 @@ programs are tested only on GitHub's machines for now.
 
 - [x] Windows window and tray icon: starts on a GitHub machine (auto-tested)
 - [x] Self-contained Windows build: built by GitHub Actions, unsigned
-- [x] Microsoft Store package and texts: prepared, auto-tested, not submitted
+- [x] Microsoft Store package and texts: real identity, auto-tested, ready for a private submission, not submitted
 - [ ] Signed Windows build: see docs/SIGNING.md
 - [x] Way to a signed release APK: auto-tested with a throwaway key, see docs/ANDROID_RELEASES.md
 - [ ] Signed release APK: the owner has to create the permanent key
