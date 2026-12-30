@@ -23,8 +23,8 @@ Results from GitHub Actions on 29 December 2026 for the merge `a56b9d8`. After i
 description inside the Store package changed. The results of Speaker mode are in "Phase 7" below.
 
 The Store package with the real identity was built and tested on 30 December 2026 at `9b1c300`, branch `feat/store-identity`,
-with unchanged app code. In that run one emulator test of the phone app failed: a late value of the level meter after Mute in
-Speaker mode, see KNOWN_ISSUES.md. All other tests passed. The run was not repeated to make it green.
+with unchanged app code. In that run one emulator test of the phone app failed: a sound level was reported after Mute in
+Speaker mode. The cause is not confirmed, see KNOWN_ISSUES.md. All other tests passed. The run was not repeated to make it green.
 
 | What | Result |
 |---|---|
