@@ -10,9 +10,13 @@ It refuses to run anywhere else, because Windows only installs a signed package.
 The script therefore signs a COPY with a test certificate and trusts it on that
 machine. Never do that on your own PC. The certificate is deleted at the end.
 #>
-param([string]$Package = 'dist\store\Duovaaz-store-unsigned.msix', [string]$Name = 'Duovaaz.TestOnly', [string]$Publisher = 'CN=Duovaaz Test Only')
+param([string]$Package = 'dist\store\Duovaaz-store-unsigned.msix')
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This test runs only on GitHub machines.' }
+
+$identity = Import-PowerShellDataFile (Join-Path $PSScriptRoot '..\packaging\msix\identity.psd1')
+$Name = $identity.Name
+$Publisher = $identity.Publisher                              # Windows accepts no other name in the certificate
 
 $bin = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1).DirectoryName
@@ -33,7 +37,7 @@ try {
     Add-AppxPackage -Path $copy
     $installed = Get-AppxPackage $Name
     if (-not $installed) { throw 'The package is not installed.' }
-    Write-Host "Installed: $($installed.PackageFullName)"
+    Write-Host "Installed: $($installed.PackageFullName), family $($installed.PackageFamilyName)"
 
     $rules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -ErrorAction SilentlyContinue |
         Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -like '*Duovaaz*' })
@@ -56,7 +60,9 @@ try {
     Write-Host "Started from the package: window '$($app.MainWindowTitle)', port 8765 open."
 
     Start-Sleep -Seconds 2                                   # let the window finish drawing
-    & (Join-Path $PSScriptRoot 'store-picture.ps1') -ProcessId $app.Id -Output (Join-Path $folder 'listing-picture.png')
+    $picture = Join-Path $PSScriptRoot 'store-picture.ps1'
+    & $picture -ProcessId $app.Id -Output (Join-Path $folder 'listing-1-start.png')
+    & $picture -ProcessId $app.Id -Output (Join-Path $folder 'listing-2-pairing.png') -Press 'Pair phone first'
 
     # Windows gives a packaged app a private data folder and removes it with the app.
     $data = Join-Path $env:LOCALAPPDATA "Packages\$($installed.PackageFamilyName)"
@@ -83,5 +89,6 @@ try {
 } finally {
     if ($app -and -not $app.HasExited) { $app.Kill() }
     Get-AppxPackage $Name | Remove-AppxPackage -ErrorAction SilentlyContinue
-    Remove-Item $trusted.PSPath, $certificate.PSPath, $copy, $public -ErrorAction SilentlyContinue
+    Remove-Item $certificate.PSPath -DeleteKey -ErrorAction SilentlyContinue
+    Remove-Item $trusted.PSPath, $copy, $public -ErrorAction SilentlyContinue
 }

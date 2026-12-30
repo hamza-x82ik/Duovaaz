@@ -2,24 +2,18 @@
 Builds the unsigned package for the Microsoft Store. It uploads nothing.
 Needs the .NET SDK and the Windows SDK, so it normally runs on GitHub.
 
-Microsoft signs Store packages, so no certificate is needed. The three identity
-values come from Partner Center (Product identity). The defaults are only for tests.
+Microsoft signs Store packages, so no certificate is needed. The identity values
+and the version are in packaging/msix/identity.psd1.
 #>
-param(
-    [string]$IdentityName = 'Duovaaz.TestOnly',
-    [string]$Publisher = 'CN=Duovaaz Test Only',
-    [string]$PublisherDisplayName = 'Duovaaz test build',
-    [string]$DisplayName = 'Duovaaz',
-    # The Store wants a first number of at least 1 and a last number of 0.
-    [string]$Version = '1.0.0.0',
-    [string]$Output = 'dist\store\Duovaaz-store-unsigned.msix'
-)
+param([string]$Output = 'dist\store\Duovaaz-store-unsigned.msix')
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^[1-9]\d*\.\d+\.\d+\.0$') { throw 'The version must look like 1.2.3.0.' }
-# Another company's Store app is called PocketMic, the first name of this project.
-if ($DisplayName -match 'pocket\s*mic') { throw 'The name PocketMic is taken in the Store. This app is called Duovaaz.' }
 
 $root = Split-Path $PSScriptRoot -Parent
+$identity = Import-PowerShellDataFile (Join-Path $root 'packaging\msix\identity.psd1')
+if ($identity.Version -notmatch '^[1-9]\d*\.\d+\.\d+\.0$') { throw 'The version must look like 1.2.3.0.' }
+# Another company's Store app is called PocketMic, the first name of this project.
+if ($identity.DisplayName -match 'pocket\s*mic') { throw 'The name PocketMic is taken in the Store. This app is called Duovaaz.' }
+
 $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
 if (-not $sdk) { throw 'The Windows SDK was not found.' }
@@ -45,8 +39,8 @@ Copy-Item (Join-Path $root 'licenses') $work -Recurse
 
 $manifest = [IO.File]::ReadAllText((Join-Path $root 'packaging\msix\AppxManifest.xml'))
 $values = @{
-    IDENTITY_NAME = $IdentityName; PUBLISHER = $Publisher; PUBLISHER_DISPLAY_NAME = $PublisherDisplayName
-    DISPLAY_NAME = $DisplayName; VERSION = $Version
+    IDENTITY_NAME = $identity.Name; PUBLISHER = $identity.Publisher; PUBLISHER_DISPLAY_NAME = $identity.PublisherDisplayName
+    DISPLAY_NAME = $identity.DisplayName; VERSION = $identity.Version
 }
 foreach ($key in $values.Keys) {
     $manifest = $manifest.Replace("{{$key}}", [Security.SecurityElement]::Escape($values[$key]))

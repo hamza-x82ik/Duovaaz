@@ -48,9 +48,9 @@ jobs:
           path: dist/screenshot.png
           if-no-files-found: error
 
-  # Only checks that the package is correct. Nothing is sent to Microsoft.
+  # Builds the package with the real identity and checks it. Nothing is sent to Microsoft.
   store-package:
-    name: Microsoft Store package (test only)
+    name: Microsoft Store package
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -64,11 +64,20 @@ jobs:
       - name: Build the unsigned package
         shell: powershell
         run: ./scripts/build-msix.ps1
+      - name: Compare the package with the plan
+        shell: powershell
+        run: ./scripts/check-msix.ps1
       - uses: actions/upload-artifact@v5
         with:
-          name: Duovaaz-store-package-test-identity
+          name: Duovaaz-store-package-unsigned
           path: dist/store/Duovaaz-store-unsigned.msix
           if-no-files-found: error
+      # Only for bigger pictures. It changes GitHub's screen, never a user's.
+      - name: Enlarge the screen
+        shell: pwsh
+        run: |
+          Set-DisplayResolution 1920 1080 -Force
+          ./tests/tools/set-scale.ps1 -Steps 2
       - name: Install, start and remove it
         id: install
         shell: powershell
@@ -84,7 +93,7 @@ jobs:
           name: certification-kit-report
           path: |
             dist/store/certification-kit.xml
-            dist/store/listing-picture.png
+            dist/store/listing-*.png
           if-no-files-found: ignore
 
   android:
