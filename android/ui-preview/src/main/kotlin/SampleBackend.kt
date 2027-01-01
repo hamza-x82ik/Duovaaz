@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
 import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.ui.BluetoothChoice
@@ -70,6 +72,7 @@ class SampleBackend(private val time: CoroutineScope? = null, paired: Boolean = 
     var playback by mutableStateOf(SpeakerStatus())
     override var output by mutableStateOf(Output(65))
     override fun setVolume(percent: Int) { output = output.copy(volume = percent) }
+    override fun setSound(preset: SoundPreset, boostDb: Int) { output = output.copy(sound = SoundSetting(preset, boostDb, output.headphones)) }
     override fun playThrough(headphones: Boolean) {
         output = output.copy(headphones = headphones)
         if (playback.phase == SpeakerPhase.PAUSED) playback = playback.copy(phase = SpeakerPhase.PLAYING, interruption = null)

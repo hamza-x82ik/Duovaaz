@@ -7,6 +7,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.UUID
@@ -69,6 +71,19 @@ class PairingStore(context: Context) {
     var highQualityBluetooth: Boolean
         get() = prefs.getBoolean("highQualityBluetooth", false)
         set(value) = prefs.edit { putBoolean("highQualityBluetooth", value) }
+
+    /** How Speaker mode sounds. The loudspeaker and headphones each have their own choice. */
+    fun sound(headphones: Boolean): SoundSetting {
+        val place = if (headphones) "Headphones" else "Speaker"
+        val preset = SoundPreset.entries.find { it.name == prefs.getString("sound$place", null) } ?: SoundPreset.ORIGINAL
+        return SoundSetting(preset, prefs.getInt("boost$place", SoundSetting.DEFAULT_BOOST_DB), headphones)
+    }
+
+    fun saveSound(setting: SoundSetting) = prefs.edit {
+        val place = if (setting.headphones) "Headphones" else "Speaker"
+        putString("sound$place", setting.preset.name)
+        putInt("boost$place", setting.boostDb)
+    }
 
     fun load(): PairedLaptop? {
         val fingerprint = try {

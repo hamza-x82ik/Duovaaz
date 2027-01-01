@@ -36,6 +36,7 @@ import io.github.hamzax82ik.pocketmic.core.Fingerprint
 import io.github.hamzax82ik.pocketmic.core.PairingOffer
 import io.github.hamzax82ik.pocketmic.core.SessionState
 import io.github.hamzax82ik.pocketmic.core.SoundPlayer
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
 import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.core.TcpConnector
 import io.github.hamzax82ik.pocketmic.ui.BluetoothChoice
@@ -132,9 +133,10 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
         follow()
     }
 
-    override val output get() = Output(phoneOutput.volume, phoneOutput.headphones, phoneOutput.headphonesConnected)
+    override val output get() = Output(phoneOutput.volume, phoneOutput.headphones, phoneOutput.headphonesConnected, phoneOutput.sound)
     override fun setVolume(percent: Int) = Speaker.output(context).setVolume(percent)
     override fun playThrough(headphones: Boolean) = Speaker.output(context).choose(headphones)
+    override fun setSound(preset: SoundPreset, boostDb: Int) = Speaker.output(context).setSound(preset, boostDb)
 
     /** The question that was on the screen when Play was pressed. Another one needs another tap. */
     override fun play() {
@@ -148,7 +150,10 @@ internal class RealBackend(private val context: Context, private val pairing: Pa
     override fun decline() = Speaker.decline(playback.session)
 
     override fun speakerReadings() = Speaker.numbers?.takeIf { playback.isOurs }?.let {
-        SpeakerReadings(it.roundTripMs.roundToInt(), (it.buffer?.depthMs ?: 0) + it.outputMs, it.buffer?.underflows ?: 0)
+        SpeakerReadings(
+            it.roundTripMs.roundToInt(), (it.buffer?.depthMs ?: 0) + it.outputMs, it.buffer?.underflows ?: 0,
+            it.pauses, it.outputUnderruns,
+        )
     }
 
     private val notifications = if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
 import kotlinx.coroutines.delay
 
 /*
@@ -34,6 +35,9 @@ interface PhoneBackend {
     val output: Output
     fun setVolume(percent: Int)
     fun playThrough(headphones: Boolean)
+
+    /** How it sounds through the output that is in use now. */
+    fun setSound(preset: SoundPreset, boostDb: Int)
 
     /** The answers to an invitation from the laptop. */
     fun play()
@@ -243,7 +247,7 @@ private fun overlay(app: PhoneBackend, nav: Navigator): Overlay? {
             SensitivityPanel(app.gainDb, { app.gainDb = it }, app.inSession, app.facts.metering, app::level, app.reduceNoise) { app.reduceNoise = it }
         }
         Sheet.Volume -> Overlay.Panel("Volume and output", close) {
-            VolumePanel(app.output, app.facts.warning === chooseOutput, app::setVolume) { choose(it, app, nav) }
+            VolumePanel(app.output, app.facts.warning === chooseOutput, app::setVolume, app::setSound) { choose(it, app, nav) }
         }
         Sheet.Output -> Overlay.Panel("Play through", close) {
             OutputChoice(app.output, app.facts.warning === chooseOutput) { choose(it, app, nav) }

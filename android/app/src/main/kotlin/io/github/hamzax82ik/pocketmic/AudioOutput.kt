@@ -17,7 +17,9 @@ import java.io.IOException
 internal class AudioOutput private constructor(private val track: AudioTrack) : SoundOut {
     private var written = 0L                         // pairs since the last flush
     private var before = 0L                          // pairs that were played before the last flush
-    private var underruns = 0
+    @Volatile override var underruns = 0
+        private set
+    private var counted = 0                          // by Android, since the last flush
     private var blocks = 0
     private val timestamp = AudioTimestamp()
 
@@ -58,8 +60,11 @@ internal class AudioOutput private constructor(private val track: AudioTrack) : 
     private fun measure() {
         val now = track.underrunCount
         // A little more room each time, until it is enough for this phone.
-        if (now > underruns) track.setBufferSizeInFrames(track.bufferSizeInFrames + SoundFrame.PAIRS)
-        underruns = now
+        if (now > counted) {
+            track.setBufferSizeInFrames(track.bufferSizeInFrames + SoundFrame.PAIRS)
+            underruns += now - counted
+        }
+        counted = now
         val waiting = if (track.getTimestamp(timestamp)) {
             val since = (System.nanoTime() - timestamp.nanoTime) * SoundFrame.RATE / 1_000_000_000
             written - timestamp.framePosition - since
@@ -77,7 +82,7 @@ internal class AudioOutput private constructor(private val track: AudioTrack) : 
         track.pause()
         track.flush()
         track.play()
-        underruns = track.underrunCount
+        counted = track.underrunCount
     }
 
     override fun close() {

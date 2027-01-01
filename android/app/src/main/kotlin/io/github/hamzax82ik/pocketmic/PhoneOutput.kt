@@ -16,6 +16,8 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SoundOut
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerHardware
 import java.io.IOException
 import kotlin.math.pow
@@ -30,6 +32,7 @@ internal data class OutputState(
     val headphones: Boolean = false,
     /** Headphones are connected now, so they can be chosen. */
     val headphonesConnected: Boolean = false,
+    val sound: SoundSetting = SoundSetting(),
 )
 
 /** Connected headphones. [device] is null only for the ones that a test makes up. */
@@ -43,7 +46,7 @@ internal class Headphones(val id: Int, val type: Int, val device: AudioDeviceInf
  * would do that by itself. So [Listener.interrupt] silences the session first, and it stays silent
  * until the user has chosen an output.
  *
- * Everything runs on the main thread, except [open], [volume], [gain] and [output].
+ * Everything runs on the main thread, except [open], [volume], [gain], [output] and [sound].
  */
 internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     interface Listener {
@@ -64,6 +67,11 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     /** The headphones that were chosen for this session, or null for the loudspeaker. */
     @Volatile private var chosen: Headphones? = null
     @Volatile private var track: AudioOutput? = null
+
+    // The player asks a hundred times per second, so the stored values are kept here.
+    private val store = PairingStore(context)
+    @Volatile private var speakerSound = store.sound(headphones = false)
+    @Volatile private var headphoneSound = store.sound(headphones = true)
 
     private val mutableState = MutableStateFlow(OutputState())
     val state: StateFlow<OutputState> = mutableState.asStateFlow()
@@ -93,6 +101,16 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
 
     override val output get() = if (chosen == null) "speaker" else "headphones"
 
+    override val sound get() = if (chosen == null) speakerSound else headphoneSound
+
+    /** For the output that is in use now. The other one keeps its own. */
+    fun setSound(preset: SoundPreset, boostDb: Int) {
+        val now = SoundSetting(preset, boostDb, chosen != null)
+        if (now.headphones) headphoneSound = now else speakerSound = now
+        store.saveSound(now)
+        refresh()
+    }
+
     private val highest get() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
 
     // ---------- The volume. It is the media volume of the phone, nothing of our own. ----------
@@ -110,7 +128,7 @@ internal class PhoneOutput(private val context: Context) : SpeakerHardware {
     fun refresh() {
         // Without a session nothing is chosen yet. Show what would be used.
         if (listener == null) chosen = headphones().firstOrNull()
-        val now = OutputState((volume * 100).roundToInt(), chosen != null, headphones().isNotEmpty())
+        val now = OutputState((volume * 100).roundToInt(), chosen != null, headphones().isNotEmpty(), sound)
         if (now == mutableState.value) return
         mutableState.value = now
         listener?.changed()

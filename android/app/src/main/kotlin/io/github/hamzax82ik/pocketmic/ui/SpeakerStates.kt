@@ -2,6 +2,8 @@ package io.github.hamzax82ik.pocketmic.ui
 
 import androidx.compose.runtime.Immutable
 import io.github.hamzax82ik.pocketmic.core.Interruption
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
 import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 
@@ -19,6 +21,8 @@ data class Output(
     val headphones: Boolean = false,
     /** Headphones are connected, so they can be chosen. */
     val headphonesConnected: Boolean = false,
+    /** How it sounds through the output that is in use. */
+    val sound: SoundSetting = SoundSetting(),
 )
 
 fun speakerFacts(status: SpeakerStatus, laptop: String, output: Output, warning: Warning?): HomeFacts {
@@ -48,7 +52,11 @@ fun speakerFacts(status: SpeakerStatus, laptop: String, output: Output, warning:
         ),
         buttons, crossedOut = muted || live && noVolume, metering = live && !muted && !noVolume, stillMuted = muted && !live,
         warning = chip, note = note, speaker = true, canSwitch = !status.isActive,
-        output = "${output.volume}%, " + if (gone) "headphones disconnected" else if (output.headphones) "headphones" else "phone speaker",
+        output = "${output.volume}%, " + if (gone) "headphones disconnected" else (if (output.headphones) "headphones" else "phone speaker") + when (output.sound.preset) {
+            SoundPreset.ORIGINAL -> ""
+            SoundPreset.BOOST -> ", ${decibels(output.sound.usedBoostDb)}"
+            SoundPreset.MOVIE -> ", Movie"
+        },
         outputIcon = outputIcon(output), until = status.endsAt.takeIf { status.phase == SpeakerPhase.RECONNECTING },
     )
 

@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
 import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
 import io.github.hamzax82ik.pocketmic.ui.Navigator
@@ -49,6 +51,14 @@ class SpeakerScreenTest {
                 val label = words(button).firstOrNull() ?: return@mapNotNull null
                 if (label.config[SemanticsProperties.Text].joinToString("") { it.text } == word) Found(button.boundsInRoot, label.boundsInRoot) else null
             }.lastOrNull()
+
+        /** Moves the slider with this name, like a screen reader does. */
+        fun slide(name: String, to: Float) {
+            val slider = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                .last { it.config.getOrNull(SemanticsActions.SetProgress) != null && it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(name) == true }
+            slider.config[SemanticsActions.SetProgress].action!!(to)
+            draw()
+        }
 
         fun tap(word: String) {
             val at = checkNotNull(find(word)) { "There is no button \"$word\"" }.place.center
@@ -141,6 +151,35 @@ class SpeakerScreenTest {
         screen.tap("Phone speaker")
         assertEquals(SpeakerPhase.PLAYING, screen.app.playback.phase)
         assertFalse(screen.app.output.headphones)
+    }
+
+    @Test
+    fun theSoundIsChosenWithoutTouchingAnythingElse() {
+        for (status in listOf(playing(), playing(muted = true), SpeakerStatus())) {
+            val screen = Screen { playback = status; output = Output(65) }
+            screen.nav.sheet = Sheet.Volume
+            screen.draw(8)
+            assertEquals("Original is the start", SoundPreset.ORIGINAL, screen.app.output.sound.preset)
+            for ((name, preset) in listOf("Movie" to SoundPreset.MOVIE, "Volume Boost" to SoundPreset.BOOST, "Original" to SoundPreset.ORIGINAL)) {
+                screen.tap(name)
+                assertEquals(preset, screen.app.output.sound.preset)
+                assertEquals("$name changed the session", status, screen.app.playback)
+                assertEquals("$name changed the volume", 65, screen.app.output.volume)
+            }
+        }
+    }
+
+    @Test
+    fun theBoostStaysInsideItsLimits() {
+        for ((headphones, limit) in listOf(false to 12, true to 6)) {
+            val screen = Screen { playback = playing(); output = Output(65, headphones, headphones, SoundSetting(SoundPreset.BOOST, 3, headphones)) }
+            screen.nav.sheet = Sheet.Volume
+            screen.draw(8)
+            screen.slide("Boost", 99f)
+            assertEquals(limit, screen.app.output.sound.usedBoostDb)
+            screen.slide("Boost", 0f)
+            assertEquals(0, screen.app.output.sound.usedBoostDb)
+        }
     }
 
     /** The main buttons and the switch, on small screens and with large text. */

@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerEnd
 import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
 import io.github.hamzax82ik.pocketmic.core.SpeakerStatus
@@ -157,6 +159,9 @@ private val speaker: Map<String, SampleBackend.(Navigator) -> Unit> = linkedMapO
     "missing" to sound(SpeakerPhase.NO_SOURCE, { copy(sourceMissing = true) }),
     "new source" to sound(SpeakerPhase.NO_SOURCE),
     "volume" to sound(SpeakerPhase.PLAYING) { it.sheet = Sheet.Volume },
+    "volume, boost" to sound(SpeakerPhase.PLAYING) { output = Output(65, sound = SoundSetting(SoundPreset.BOOST, 9)); it.sheet = Sheet.Volume },
+    "volume, boost, headphones" to sound(SpeakerPhase.PLAYING) { output = Output(65, true, true, SoundSetting(SoundPreset.BOOST, 9, true)); it.sheet = Sheet.Volume },
+    "live, movie" to sound(SpeakerPhase.PLAYING) { output = Output(65, sound = SoundSetting(SoundPreset.MOVIE)) },
     "route" to sound(SpeakerPhase.PAUSED, { copy(interruption = Interruption.NO_OUTPUT) }) { output = Output(65, true); it.sheet = Sheet.Output },
     "what to check" to sound(SpeakerPhase.IDLE, { copy(ended = SpeakerEnd("unreachable")) }) { it.sheet = Sheet.Warning },
     "connection" to sound(SpeakerPhase.IDLE) { it.sheet = Sheet.Connection },

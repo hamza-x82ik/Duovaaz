@@ -45,6 +45,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.hamzax82ik.pocketmic.core.DeliveryPauses
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import kotlin.math.ceil
 
 /** The parts that only Speaker mode needs, and the switch between the two modes. */
@@ -169,7 +172,7 @@ private fun ModeCard(icon: ImageVector, title: String, detail: String, onClick: 
 
 /** The media volume of the phone. Nothing here can change the laptop. */
 @Composable
-fun VolumePanel(output: Output, paused: Boolean, onVolume: (Int) -> Unit, onPlayThrough: (headphones: Boolean) -> Unit) {
+fun VolumePanel(output: Output, paused: Boolean, onVolume: (Int) -> Unit, onSound: (SoundPreset, boostDb: Int) -> Unit, onPlayThrough: (headphones: Boolean) -> Unit) {
     val colors = LocalMicColors.current
     Text("${output.volume}%", maxLines = 1, softWrap = false, style = LocalMicType.current.page, color = colors.text)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,8 +181,30 @@ fun VolumePanel(output: Output, paused: Boolean, onVolume: (Int) -> Unit, onPlay
         Icon(MicIcons.Speaker, null, Modifier.size(23.dp), tint = colors.text)
     }
     Hint("Only changes this phone. Your laptop\u2019s own volume stays the same.")
+    SoundChoice(output.sound, onSound)
     Text("Play through", Modifier.semantics { heading() }, style = LocalMicType.current.bodyStrong, color = colors.text)
     OutputChoice(output, paused, onPlayThrough)
+}
+
+/** The loudspeaker and headphones each remember their own choice. */
+@Composable
+private fun SoundChoice(sound: SoundSetting, onSound: (SoundPreset, boostDb: Int) -> Unit) {
+    Text("Sound", Modifier.semantics { heading() }, style = LocalMicType.current.bodyStrong, color = LocalMicColors.current.text)
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((preset, name, detail) in listOf(
+            Triple(SoundPreset.ORIGINAL, "Original", "As your laptop sends it."),
+            Triple(SoundPreset.BOOST, "Volume Boost", "Louder than the phone\u2019s own volume."),
+            Triple(SoundPreset.MOVIE, "Movie", "Clearer voices and softer effects."),
+        )) ChoiceCard(name, detail, sound.preset == preset, { onSound(preset, sound.boostDb) }, Modifier.fillMaxWidth(), onPanel = true)
+    }
+    if (sound.preset == SoundPreset.BOOST) {
+        val now = decibels(sound.usedBoostDb)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            ValueSlider(sound.usedBoostDb, 0..sound.maxBoostDb, "Boost", now, { onSound(SoundPreset.BOOST, it) }, Modifier.weight(1f))
+            Text(now, maxLines = 1, softWrap = false, style = LocalMicType.current.bodyStrong, color = LocalMicColors.current.text)
+        }
+        if (sound.headphones) Hint("Headphones get at most ${decibels(sound.maxBoostDb)}, to protect your ears.")
+    }
 }
 
 /** @param paused the headphones are gone, so none of the answers is in use now. */
@@ -213,6 +238,9 @@ fun SpeakerConnectionPanel(laptop: String, inSession: Boolean, address: String, 
             Reading("Round trip", readings?.let { "${it.roundTripMs} ms" })
             Reading("Held back against gaps", readings?.let { "${it.bufferMs} ms" })
             Reading("Gaps this session", readings?.gaps?.toString())
+            Reading("Pauses of the network, longest", readings?.pauses?.let { "${it.network}, ${it.longestNetworkMs} ms" })
+            Reading("Pauses of the laptop, longest", readings?.pauses?.let { "${it.sender}, ${it.longestSenderMs} ms" })
+            Reading("This phone was too slow", readings?.let { "${it.slowOutput} times" })
         }
     }
     Hint("Both devices need the same Wi-Fi or hotspot. Speaker mode doesn\u2019t work over Bluetooth.")
@@ -222,4 +250,6 @@ fun SpeakerConnectionPanel(laptop: String, inSession: Boolean, address: String, 
 }
 
 /** Values of the running session. */
-class SpeakerReadings(val roundTripMs: Int, val bufferMs: Int, val gaps: Long)
+class SpeakerReadings(
+    val roundTripMs: Int, val bufferMs: Int, val gaps: Long, val pauses: DeliveryPauses = DeliveryPauses(), val slowOutput: Int = 0,
+)

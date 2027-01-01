@@ -14,6 +14,8 @@ import androidx.lifecycle.Lifecycle
 import io.github.hamzax82ik.pocketmic.core.Interruption
 import io.github.hamzax82ik.pocketmic.core.SessionReason
 import io.github.hamzax82ik.pocketmic.core.SessionState
+import io.github.hamzax82ik.pocketmic.core.SoundPreset
+import io.github.hamzax82ik.pocketmic.core.SoundSetting
 import io.github.hamzax82ik.pocketmic.core.SpeakerPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -259,6 +261,44 @@ class SpeakerModeTest : SpeakerOnDevice() {
             assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), audio.getStreamVolume(AudioManager.STREAM_MUSIC))
         } finally {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
+    }
+
+    /** Every sound plays, is silent while muted, and is still chosen in the next session. */
+    @Test
+    fun boostAndMovieKeepEveryPromiseOfSpeakerMode() {
+        val output = Speaker.output(context)
+        try {
+            open()
+            play()
+            tap("Volume and output")
+            waitFor("Sound")
+            screenshot("sound")
+            for ((name, preset) in listOf("Volume Boost" to SoundPreset.BOOST, "Movie" to SoundPreset.MOVIE)) {
+                tap(name)
+                until("the choice") { output.sound.preset == preset }
+                assertEquals("stored for the loudspeaker", preset, store.sound(headphones = false).preset)
+                assertEquals("headphones keep their own", SoundPreset.ORIGINAL, store.sound(headphones = true).preset)
+                // The pretend laptop's sound has the value 8000. Movie makes it softer, so there only "some sound" counts.
+                val boosted = 8000 / 32768f * 2f * output.gain
+                fun untilHeard() = until("sound with $name") {
+                    val now = level()
+                    phase == SpeakerPhase.PLAYING && sharing.state == "playing" && if (preset == SoundPreset.BOOST) now > boosted * 0.9f && now < boosted * 1.1f else now > 0
+                }
+                untilHeard()
+                repeat(3) {
+                    onMain { Speaker.setMuted(context, true) }
+                    assertSilent("while muted with $name")
+                    onMain { Speaker.setMuted(context, false) }
+                    untilHeard()
+                }
+            }
+            println("Movie on this emulator: ${Speaker.numbers}")
+            onMain { Speaker.stop() }
+            assertOver()
+            assertEquals(SoundPreset.MOVIE, output.sound.preset)
+        } finally {
+            onMain { output.setSound(SoundPreset.ORIGINAL, SoundSetting.DEFAULT_BOOST_DB) }
         }
     }
 
