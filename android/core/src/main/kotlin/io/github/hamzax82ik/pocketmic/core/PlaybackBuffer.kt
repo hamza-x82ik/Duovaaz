@@ -9,7 +9,12 @@ import kotlin.math.sin
  * How much sound the phone holds back to hide uneven delivery, in milliseconds.
  * More would only add delay, less would crackle.
  */
-class BufferOptions(val startMs: Int = 50, val maxTargetMs: Int = 160, val extraMs: Int = 120)
+class BufferOptions(val startMs: Int = 50, val maxTargetMs: Int = 160, val extraMs: Int = 120) {
+    companion object {
+        /** For real networks. The reserve only gets this big if pauses of that length really happen. */
+        val LEARNING = BufferOptions(maxTargetMs = 250)
+    }
+}
 
 class BufferStats(
     val depthMs: Int, val targetMs: Int, val underflows: Long, val lostFrames: Long, val droppedMs: Int, val playedPairs: Long,
@@ -19,6 +24,9 @@ class BufferStats(
  * The sound between the network thread ([write]) and the playback thread ([read]). It waits until
  * enough is stored, plays, and waits again when it runs dry. When too much piles up it throws
  * away the OLDEST sound, so the delay stays below [BufferOptions.maxTargetMs] + [BufferOptions.extraMs].
+ *
+ * It learns from the network. After a gap it holds back as much as would have hidden that gap. Every
+ * minute it looks how much of the reserve was not needed for three minutes, and gives half of that back.
  *
  * It is also the gate for Mute and Stop. While the gate is closed nothing is stored, and closing
  * it removes everything. So sound from a muted time cannot be heard later. Every stream has its
@@ -39,6 +47,10 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
     private var dropped = 0L
     private var played = 0L
     private var calm = 0L
+    private var afterGap = false                // it ran dry, and nothing has arrived since
+    private var dry = 0                         // pairs of silence since then
+    private var targetBefore = 0                // the reserve that was not enough
+    private val lowest = LowestOfMinutes()
 
     /** Only while the gate is open, sound comes in and out. */
     @Volatile var isOpen = open
@@ -72,6 +84,7 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
         if (gap in 1..0x7FFFFFFF) lost += gap
         expected = (frame.sequence + 1) and 0xFFFFFFFF
         if (!isOpen) return
+        learn()
         val n = frame.samples.size / 2
         if (count + n > target + pairs(options.extraMs)) {
             // Back to the target in one step instead of dropping a bit every time.
@@ -111,17 +124,23 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
             skip(n)
             played += n
             calm += n
+            lowest.add(count)
             if (i < end) {
                 // Ran dry. Wait for more, and hold back a little more next time.
                 playing = false
                 underflows++
                 calm = 0
+                lowest.clear()
+                targetBefore = target
+                afterGap = true
                 target = minOf(pairs(options.maxTargetMs), target + pairs(10))
-            } else if (target > pairs(options.startMs) && calm > CALM) {
-                target = maxOf(pairs(options.startMs), target - pairs(5))
+            } else if (calm > MINUTE) {
                 calm = 0
+                val unused = lowest.endMinute() - pairs(10)
+                if (unused > 0) target = maxOf(pairs(options.startMs), target - unused / 2)
             }
         }
+        if (afterGap) dry += (end - i) / 2
         // Fade the last sample to zero instead of jumping there.
         while (i < end) {
             lastLeft = faded(lastLeft)
@@ -129,6 +148,14 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
             output[i++] = lastLeft
             output[i++] = lastRight
         }
+    }
+
+    /** The first sound after a gap shows how long the gap was. One that is too long to hide teaches nothing. */
+    private fun learn() {
+        val needed = targetBefore + dry
+        if (afterGap && needed <= pairs(options.maxTargetMs)) target = maxOf(target, needed)
+        afterGap = false
+        dry = 0
     }
 
     /** Stored pairs minus the wanted number, or null while nothing plays. */
@@ -146,6 +173,9 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
         lastRight = 0f
         playing = false
         calm = 0
+        afterGap = false                        // silence after Mute says nothing about the network
+        dry = 0
+        lowest.clear()
         resets++
     }
 
@@ -157,9 +187,30 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
     private companion object {
         const val PER_MS = SoundFrame.RATE / 1000
         const val FADE = 96                     // 2 ms, removes clicks
-        const val CALM = 60L * SoundFrame.RATE  // after a minute without a gap, carefully go back to less delay
+        const val MINUTE = 60L * SoundFrame.RATE
 
         fun pairs(ms: Int) = ms * PER_MS
+    }
+}
+
+/** How close the buffer came to running dry in each of the last three minutes. */
+internal class LowestOfMinutes {
+    private val minutes = ArrayDeque<Int>()
+    private var now = Int.MAX_VALUE
+
+    fun add(count: Int) { now = minOf(now, count) }
+
+    /** @return the lowest count of the last three minutes, or 0 as long as they are not complete. */
+    fun endMinute(): Int {
+        if (minutes.size == 3) minutes.removeFirst()
+        minutes.addLast(now)
+        now = Int.MAX_VALUE
+        return if (minutes.size == 3) minutes.min() else 0
+    }
+
+    fun clear() {
+        minutes.clear()
+        now = Int.MAX_VALUE
     }
 }
 

@@ -371,7 +371,7 @@ class SpeakerClient(
         }
         stopSound()
         hold = null
-        val fresh = PlaybackBuffer(start.stream, open = !muted && !stale)
+        val fresh = PlaybackBuffer(start.stream, open = !muted && !stale, BufferOptions.LEARNING)
         buffer = fresh
         lateinit var mine: SoundPlayer
         mine = SoundPlayer(

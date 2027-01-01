@@ -369,7 +369,7 @@ public sealed class ReceiverServer(
         private static JitterBuffer CreateBuffer(TransportKind kind, AudioFormat format, bool muted)
         {
             var buffer = new JitterBuffer(format.SampleRate,
-                kind == TransportKind.Bluetooth ? JitterOptions.Bluetooth : JitterOptions.WiFi);
+                kind == TransportKind.Bluetooth ? JitterOptions.LearningBluetooth : JitterOptions.LearningWiFi);
             buffer.SetMuted(muted);
             return buffer;
         }
