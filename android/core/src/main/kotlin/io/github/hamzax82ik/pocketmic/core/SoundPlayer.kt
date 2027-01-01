@@ -23,6 +23,9 @@ interface SoundOut {
     /** Estimated delay between writing and hearing. */
     val delayMs: Int
 
+    /** How often the hardware ran dry, because this phone was too slow. */
+    val underruns: Int get() = 0
+
     fun close()
 }
 
@@ -35,10 +38,13 @@ class SoundPlayer(
     private val open: () -> SoundOut,
     /** What the phone's volume lets through, from 0 to 1. The level meter must show what can be heard. */
     private val gain: () -> Float,
+    /** How the user wants to hear it, for the output that is in use now. */
+    private val setting: () -> SoundSetting,
     private val onProof: () -> Unit,
     private val onFailure: (IOException) -> Unit,
 ) {
     private val filter = SpeedFilter()
+    private val shaper = SoundShaper()
     private val started = System.nanoTime()
     private val lock = Any()
     private var out: SoundOut? = null
@@ -53,6 +59,8 @@ class SoundPlayer(
     @Volatile var ppm = 0
         private set
     @Volatile var delayMs = 0
+        private set
+    @Volatile var underruns = 0
         private set
 
     /** The hardware is consuming what this player writes. */
@@ -71,6 +79,7 @@ class SoundPlayer(
     /** Only while the lock is held. */
     private fun silence() {
         silent = true
+        peak = 0f
         out?.setSilent(true)
     }
 
@@ -83,7 +92,7 @@ class SoundPlayer(
     fun join(ms: Long) = worker.join(ms)
 
     /** The loudest sound since the last call after the volume, from 0 to 1. */
-    fun takePeak(): Float = peak.also { peak = 0f }
+    fun takePeak(): Float = synchronized(lock) { peak.also { peak = 0f } }
 
     private fun run() {
         try {
@@ -108,12 +117,20 @@ class SoundPlayer(
         val samples = ShortArray(block.size)
         var seen = buffer.resets
         var error = 0.0
+        var sound = setting()
         while (!stopped) {
+            val before = sound
+            sound = setting()
             val resets = buffer.resets
             if (resets != seen) {
                 // Everything from before must disappear from here to the hardware.
                 seen = resets
                 filter.reset()
+                shaper.reset()
+                device.flush()
+            } else if (sound.headphones != before.headphones) {
+                // What is louder for the loudspeaker must not come out of the headphones.
+                shaper.reset()
                 device.flush()
             }
             buffer.depthError?.let {
@@ -123,11 +140,13 @@ class SoundPlayer(
                 ppm = (filter.correction * 1e6).toInt()
             }
             filter.read(block, buffer::read)
-            var loudest = 0f
+            val arrived = loudest(block)
+            shaper.process(block, sound)
             for (i in block.indices) {
-                loudest = maxOf(loudest, abs(block[i]))
                 samples[i] = (block[i] * 32767f).coerceIn(-32768f, 32767f).toInt().toShort()
             }
+            // Asking Android can take a moment, so it happens before the decision below.
+            val heard = loudest(block) * gain()
             // The gate may have closed while this block was made. Then it is from the muted time.
             val allowed = synchronized(lock) {
                 val open = buffer.isOpen && !stopped && buffer.resets == seen
@@ -135,18 +154,25 @@ class SoundPlayer(
                     silent = false
                     device.setSilent(false)
                 }
+                if (open) peak = maxOf(peak, heard)
                 open
             }
             if (!allowed) samples.fill(0)
-            if (allowed && loudest > AUDIBLE) lastSound = System.nanoTime()
-            if (allowed) peak = maxOf(peak, loudest * gain())
+            if (allowed && arrived > AUDIBLE) lastSound = System.nanoTime()
             device.write(samples)
             delayMs = device.delayMs
+            underruns = device.underruns
             if (firstSoundMs == null && device.playedPairs > 0) {
                 firstSoundMs = ((System.nanoTime() - started) / 1_000_000).toInt()
                 onProof()
             }
         }
+    }
+
+    private fun loudest(block: FloatArray): Float {
+        var result = 0f
+        for (v in block) result = maxOf(result, abs(v))
+        return result
     }
 
     companion object {

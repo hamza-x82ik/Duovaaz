@@ -14,7 +14,17 @@ import org.junit.Test
  * which message comes first. BAD is sound from the muted time, GOOD is from after Unmute.
  * All sound waits in one line: when GOOD was heard, everything before it was played or thrown away.
  */
-class SpeakerMuteTest {
+open class SpeakerMuteTest {
+    /** The same rules hold for every sound. See the classes at the end of this file. */
+    protected open fun shape() = SoundSetting()
+
+    /** What a block of GOOD or BAD is at least after that. */
+    protected open val goodFrom = 7000
+    protected open val badFrom = -300
+
+    /** Every block can be recognised by its value. Only possible as long as nothing changes the values. */
+    protected open val numbered = true
+
     private val identity = IDENTITY
     private val laptop = FakeLaptop(identity.context)
     private val speakers = CopyOnWriteArrayList<PretendSpeaker>()
@@ -23,6 +33,7 @@ class SpeakerMuteTest {
         override val volume = 1f
         override val gain = 1f
         override val output = "speaker"
+        override val sound get() = shape()
     }
     private val client = SpeakerClient(
         SpeakerConfig(identity.fingerprint, "phone", "Test phone", "secret", listOf(20)),
@@ -43,8 +54,8 @@ class SpeakerMuteTest {
     }
 
     private val heard get() = speakers.flatMap { it.heard }.map { it.value }
-    private val good get() = heard.count { it > 7000 }
-    private fun nothingBad() = assertEquals("sound from the muted time was played", 0, heard.count { it < -300 })
+    private val good get() = heard.count { it > goodFrom }
+    private fun nothingBad() = assertEquals("sound from the muted time was played", 0, heard.count { it < badFrom })
     private fun reported(muted: Boolean) = until("the laptop knows muted=$muted") { laptop.reports.lastOrNull()?.muted == muted }
 
     /** Both people have agreed, and the laptop has not sent START yet. */
@@ -346,7 +357,11 @@ class SpeakerMuteTest {
             var late = false
             var returned = 0
             fun returnMarks() = laptop.marks.drop(returned).forEach { laptop.returnMark(it); returned++ }
-            fun sound() = laptop.sound(FIRST + block++ * STEP, stream = stream)
+            fun sound() {
+                val value = if (numbered) FIRST + block * STEP else if (client.status.muted) BAD else GOOD
+                block++
+                laptop.sound(value, stream = stream)
+            }
             fun mute(muted: Boolean) {
                 // The moment of Mute is generous by 5 ms, because the pretend loudspeaker notes the time late.
                 if (!muted) changes += Change(System.nanoTime(), false, block)
@@ -373,14 +388,23 @@ class SpeakerMuteTest {
             // In the end the phone always plays again.
             val end = System.nanoTime() + 3_000_000_000
             val last = block
-            while (speakers.none { it.heard.any { one -> one.value >= FIRST + last * STEP - STEP / 2 } }) {
+            val heardBefore = speakers.sumOf { it.heard.count { one -> one.value > goodFrom } }
+            fun playsAgain() = if (numbered) speakers.any { it.heard.any { one -> one.value >= FIRST + last * STEP - STEP / 2 } }
+            else speakers.sumOf { it.heard.count { one -> one.value > goodFrom } } > heardBefore + 20
+            while (!playsAgain()) {
                 assertTrue("silent forever, ${client.status}, " + speakers.takeLast(3).map { "closed=${it.isClosed} last=${it.heard.lastOrNull()?.value}" }, System.nanoTime() < end)
                 returnMarks()
                 sound()
                 Thread.sleep(10)
             }
 
-            val played = speakers.flatMap { it.heard }.filter { it.value > FIRST - STEP / 2 }
+            val all = speakers.flatMap { it.heard }
+            if (!numbered) {
+                assertEquals("sound from the muted time was played", 0, all.count { it.value < badFrom })
+                assertTrue(all.count { it.value > goodFrom } > block / 10)
+                return
+            }
+            val played = all.filter { it.value > FIRST - STEP / 2 }
             assertTrue("almost nothing was played: ${played.size} of $block", played.size > block / 10)
             for (one in played) {
                 val number = (one.value - FIRST + STEP / 2) / STEP
@@ -403,4 +427,19 @@ class SpeakerMuteTest {
         const val STEP = 40
         val INVITED = "0123456789abcdef".repeat(2)
     }
+}
+
+/** Boost keeps 5 ms in its limiter. None of it may be from the muted time. */
+class SpeakerMuteBoostTest : SpeakerMuteTest() {
+    override fun shape() = SoundSetting(SoundPreset.BOOST, 6)
+    override val goodFrom = 5000
+    override val numbered = false
+}
+
+/** Movie also has filters and remembers how loud it was. */
+class SpeakerMuteMovieTest : SpeakerMuteTest() {
+    override fun shape() = SoundSetting(SoundPreset.MOVIE)
+    override val goodFrom = 2000
+    override val badFrom = -1500
+    override val numbered = false
 }

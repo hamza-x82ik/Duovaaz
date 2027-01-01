@@ -91,10 +91,14 @@ interface SpeakerHardware {
 
     /** "speaker" or "headphones". */
     val output: String
+
+    /** How the user wants to hear it through this output. */
+    val sound: SoundSetting get() = SoundSetting()
 }
 
 class SpeakerNumbers(
     val buffer: BufferStats?, val firstSoundMs: Int?, val outputMs: Int, val ppm: Int, val roundTripMs: Double, val connections: Int,
+    val pauses: DeliveryPauses, val outputUnderruns: Int,
 )
 
 /**
@@ -148,6 +152,7 @@ class SpeakerClient(
     private var netRuns = false
     private var guardRuns = false
     private var connections = 0
+    private val delivery = DeliveryWatch()
     private var last = SpeakerStatus()
 
     @Volatile private var roundTripMs = 0.0
@@ -159,7 +164,7 @@ class SpeakerClient(
         private set
 
     val numbers get() = lock.withLock {
-        SpeakerNumbers(buffer?.stats, player?.firstSoundMs, player?.delayMs ?: 0, player?.ppm ?: 0, roundTripMs, connections)
+        SpeakerNumbers(buffer?.stats, player?.firstSoundMs, player?.delayMs ?: 0, player?.ppm ?: 0, roundTripMs, connections, delivery.pauses, player?.underruns ?: 0)
     }
 
     /** What can be heard now, from 0 to 1, after the volume. Zero whenever nothing plays. */
@@ -311,6 +316,7 @@ class SpeakerClient(
         mark = 0
         stale = false
         ended = null
+        delivery.clear()
         limit()
     }
 
@@ -371,11 +377,12 @@ class SpeakerClient(
         }
         stopSound()
         hold = null
+        delivery.restart()
         val fresh = PlaybackBuffer(start.stream, open = !muted && !stale, BufferOptions.LEARNING)
         buffer = fresh
         lateinit var mine: SoundPlayer
         mine = SoundPlayer(
-            fresh, hardware::open, { hardware.gain },
+            fresh, hardware::open, { hardware.gain }, { hardware.sound },
             onProof = { change { if (player === mine) report() } },
             onFailure = {
                 change { if (player === mine) finish("failed", tell = true, message = it.message) }
@@ -451,7 +458,10 @@ class SpeakerClient(
                     sendMark()
                 }
             }
-            MessageType.SOUND -> buffer?.write(SoundFrame.parse(frame.payload))
+            MessageType.SOUND -> {
+                delivery.arrived(System.nanoTime())
+                buffer?.write(SoundFrame.parse(frame.payload))
+            }
             MessageType.MARK -> {
                 val answer = Messages.decode(Mark.serializer(), frame)
                 // An older mark is from before another Mute.
