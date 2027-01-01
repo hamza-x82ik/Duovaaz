@@ -82,7 +82,7 @@ public class NetworkTests(ITestOutputHelper log)
     public void Pauses_that_come_back_are_heard_only_until_the_buffer_has_learned_them(int seconds)
     {
         var now = Play(Every(seconds), JitterOptions.LearningWiFi);
-        log.WriteLine($"search every {seconds} s. {now}");
+        log.WriteLine($"MEASURED search every {seconds} s. {now}");
         Assert.InRange(now.Gaps, 0, 4);
         Assert.InRange(now.SilentMs, 0, 120);
         Assert.Equal(0, now.LostMs);
@@ -93,7 +93,7 @@ public class NetworkTests(ITestOutputHelper log)
     public void A_weak_network_has_few_gaps_and_a_bounded_delay()
     {
         var now = Play(Weak(), JitterOptions.LearningWiFi);
-        log.WriteLine($"weak. {now}");
+        log.WriteLine($"MEASURED weak. {now}");
         Assert.InRange(now.Gaps, 0, 12);
         Assert.InRange(now.TargetMs, 40, 200);
     }

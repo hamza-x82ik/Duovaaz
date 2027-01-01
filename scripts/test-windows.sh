@@ -19,12 +19,13 @@ elif [ -z "$classes" ]; then
   head -20 "$tmp/classes"; echo "The test file did not name any class."; rm -rf "$tmp"; exit 1
 fi
 for c in $classes; do
-  timeout 60 "$exe" -class "PocketMic.Tests.$c" > "$tmp/$c" 2>&1 & pids+=($!); names+=("$c")
+  timeout 60 "$exe" -class "PocketMic.Tests.$c" -showLiveOutput > "$tmp/$c" 2>&1 & pids+=($!); names+=("$c")
 done
 failed=0
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" && r=ok || { r="FAILED ($?)"; failed=1; }
   echo "${names[$i]}: $r $(grep -o 'Total:.*' "$tmp/${names[$i]}")" | tee -a "$tmp/summary.txt"
+  grep -o 'MEASURED.*' "$tmp/${names[$i]}"   # numbers for the reports, they judge nothing
   [ "$r" = ok ] || grep -A6 'FAIL' "$tmp/${names[$i]}" | head -60
 done
 node ../tests/tools/check-results.mjs windows "$(cygpath -w "$tmp/summary.txt")" || failed=1
