@@ -4,7 +4,7 @@ name: Start of the sound
 
 on:
   push:
-    branches: ["fix/independent-audit"]
+    branches: ["fix/independent-audit", "feature/audio-enhancements"]
     paths: ["tests/e2e/startup*", ".github/workflows/startup.yml", "android/core/src/main/**", "android/sender-cli/**", "windows/PocketMic.Core/**", "windows/PocketMic.Cli/**"]
   workflow_dispatch:
 

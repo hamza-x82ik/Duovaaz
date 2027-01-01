@@ -11,15 +11,20 @@ core DiscoveryTest 3
 core MarkerAudit 2
 core MicSessionTest 18
 core MuteTimingTest 8
+core NetworkTest 6
 core PlaybackBufferTest 8
 core ProtocolTest 8
 core ReadBoundaryAudit 1
 core RecordedWhileMutedTest 15
 core SessionDeadlineTest 12
 core SharedMicrophoneTest 3
+core SoundPlayerTest 3
+core SoundShaperTest 13
 core SpeakerClientTest 20
 core SpeakerDeadlineTest 11
 core SpeakerMuteTest 15
+core SpeakerMuteBoostTest 15
+core SpeakerMuteMovieTest 15
 core StartupAudit 2
 
 # Screens drawn on a computer
@@ -31,7 +36,7 @@ preview MeterBallisticsTest 5
 preview ScreenTest 4
 preview SessionCardTest 5
 preview SpeakerFactsTest 8
-preview SpeakerScreenTest 8
+preview SpeakerScreenTest 10
 
 # Windows receiver and window
 windows AudioTests 14
@@ -40,6 +45,7 @@ windows DriftTests 2
 windows FactsTests 5
 windows KeptNameTests 2
 windows MuteBoundaryTests 6
+windows NetworkTests 8
 windows OwnershipTests 10
 windows ProtocolTests 20
 windows SecurityTests 13
@@ -63,7 +69,7 @@ notifications-off NotificationsOffTest 1
 locked-without-notifications LockPageWithoutNotificationsTest 1
 locked LockPageTest 13
 locked NotificationCardTest 7
-speaker SpeakerModeTest 14
+speaker SpeakerModeTest 15
 speaker-call SpeakerCallTest 1
 speaker-leave SpeakerRestartTest 1
 speaker-back SpeakerRestartTest 1

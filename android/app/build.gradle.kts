@@ -51,6 +51,14 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
         }
+        // For trying something new on a phone: a second app beside the one that works. It has its own
+        // ID, name, pairing and settings, and cannot replace the other one. Never for publication.
+        create("sideBySide") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

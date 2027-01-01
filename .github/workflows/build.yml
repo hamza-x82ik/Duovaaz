@@ -111,7 +111,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Tests, lint, debug APK and unsigned release APK
         working-directory: android
-        run: ./gradlew :core:test :ui-preview:test :app:lintDebug :app:assembleDebug :app:assembleRelease -Pcommit=${{ github.sha }} --continue
+        run: ./gradlew :core:test :ui-preview:test :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleSideBySide -Pcommit=${{ github.sha }} --continue
       - name: Did every expected test run?
         run: |
           node --test tests/tools/check-results.test.mjs
@@ -126,6 +126,13 @@ jobs:
         with:
           name: Duovaaz-android-unsigned
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+      # A second app beside the working one, for trying new things. Also unsigned, so no phone accepts it as it is.
+      - uses: actions/upload-artifact@v5
+        if: success()
+        with:
+          name: Duovaaz-android-side-by-side-unsigned
+          path: android/app/build/outputs/apk/sideBySide/app-sideBySide-unsigned.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v5
         if: failure()
