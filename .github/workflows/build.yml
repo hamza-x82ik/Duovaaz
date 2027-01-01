@@ -325,6 +325,31 @@ jobs:
           $adb install -r first.apk
           refuse $adb install -r other.apk
           $adb shell pm list packages | grep -q $app
+      # A new version can be tried beside the one that works. Neither of them may notice the other.
+      - name: The trial app beside the working app
+        if: matrix.part == 'update'
+        run: |
+          app=io.github.hamzax82ik.pocketmic
+          adb=$ANDROID_HOME/platform-tools/adb
+          (cd android && ./gradlew :app:assembleSideBySide -q)
+          echo test-only | android/apk-sign/build/install/apk-sign/bin/apk-sign sign android/app/build/outputs/apk/sideBySide/app-sideBySide-unsigned.apk trial.apk first.jks
+          about() { $adb shell dumpsys package $app | grep -E 'userId=|firstInstallTime|lastUpdateTime|versionName' | sort -u; }
+          about > before.txt
+          test -s before.txt
+          $adb install trial.apk
+          $adb shell am start -W -n $app.trial/$app.MainActivity
+          sleep 5
+          $adb shell screencap -p /data/local/tmp/pocketmic-trial.png
+          $adb shell uiautomator dump /data/local/tmp/window.xml
+          $adb shell cat /data/local/tmp/window.xml | grep "package=\"$app.trial\"" | grep -q 'Use this phone as your laptop'
+          $adb shell pidof $app.trial
+          $adb shell am start -W -n $app/.MainActivity
+          sleep 3
+          $adb shell pidof $app
+          $adb uninstall $app.trial
+          about > after.txt
+          cat after.txt
+          cmp before.txt after.txt
       - name: Collect results and screenshots
         if: always()
         run: |

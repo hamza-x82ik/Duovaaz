@@ -55,8 +55,8 @@ android {
         // ID, name, pairing and settings, and cannot replace the other one. Never for publication.
         create("sideBySide") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
+            applicationIdSuffix = ".trial"
+            versionNameSuffix = "-trial"
             matchingFallbacks += "release"
         }
     }
