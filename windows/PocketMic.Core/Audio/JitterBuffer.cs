@@ -31,6 +31,7 @@ public sealed class JitterBuffer
 {
     private const int FadeSamples = 96;        // 2 ms at 48 kHz, removes clicks
     private const int Minute = 60;
+    private const int WarmUp = 2;              // seconds
 
     private readonly Lock _lock = new();
     private readonly float[] _ring;
@@ -41,7 +42,7 @@ public sealed class JitterBuffer
     private bool _playing, _muted;
     private int _fadeIn;
     private float _last;
-    private long _underflows, _dropped, _played, _samplesInMinute;
+    private long _underflows, _dropped, _played, _samplesInMinute, _samplesSinceStart;
     private bool _afterGap;                    // it ran dry, and nothing has arrived since
     private int _dry;                          // samples of silence since then
     private int _targetBefore;                 // the reserve that was not enough
@@ -109,6 +110,7 @@ public sealed class JitterBuffer
                 _count -= n;
                 _played += n;
                 _samplesInMinute += n;
+                _samplesSinceStart += n;
                 _lowest.Add(_count);
 
                 if (i < output.Length)
@@ -119,7 +121,8 @@ public sealed class JitterBuffer
                     _samplesInMinute = 0;
                     _lowest.Clear();
                     _targetBefore = _target;
-                    _afterGap = true;
+                    // Right after the start both programs are still warming up. That says nothing about the network.
+                    _afterGap = _samplesSinceStart > WarmUp * _sampleRate;
                     _target = Math.Min(_maxTarget, _target + Samples(10));
                 }
                 else if (_samplesInMinute > Minute * _sampleRate)
@@ -190,7 +193,7 @@ public sealed class JitterBuffer
         _resets++;
         _playing = false;
         _afterGap = false;                     // silence after Mute says nothing about the network
-        _samplesInMinute = _dry = 0;
+        _samplesInMinute = _samplesSinceStart = _dry = 0;
         _lowest.Clear();
     }
 

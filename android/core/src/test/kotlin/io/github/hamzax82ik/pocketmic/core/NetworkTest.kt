@@ -32,7 +32,7 @@ class NetworkTest {
         }
     }
 
-    private fun play(pauses: List<Pair<Int, Int>>): Result {
+    private fun play(pauses: List<Pair<Int, Int>>, seconds: Int = this.seconds): Result {
         val random = Random(5)
         var last = 0
         val arrivals = IntArray(seconds * 100) { n ->
@@ -103,16 +103,24 @@ class NetworkTest {
         assertTrue("${result.targetMs} ms", result.targetMs <= 60)
     }
 
+    /** Both programs are still warming up then. Found by the end-to-end test, which allows at most 100 ms. */
+    @Test fun `a hiccup right after the start does not raise the delay for minutes`() {
+        val result = play(listOf(300 to 100), seconds = 30)
+        assertEquals(1, result.gaps)
+        assertTrue("${result.targetMs} ms, on average ${result.delayMs} ms", result.targetMs <= 60 && result.delayMs <= 70)
+    }
+
     @Test fun `silence after Mute is not mistaken for a pause of the network`() {
         val buffer = PlaybackBuffer(1, open = true, BufferOptions.LEARNING)
         val block = FloatArray(960)
         fun frame(n: Int) = buffer.write(SoundFrame(1, n.toLong(), n * 480L, ShortArray(960) { 8000 }))
         for (n in 0 until 5) frame(n)
+        for (n in 5 until 305) { buffer.read(block); frame(n) } // after the start, where pauses are learned
         repeat(7) { buffer.read(block) }                         // runs dry, so the reserve becomes 60 ms
         buffer.close()
         buffer.open()
         repeat(15) { buffer.read(block) }
-        frame(5)
+        frame(305)
         assertEquals(60, buffer.stats.targetMs)
         assertTrue(block.all { it == 0f })
     }

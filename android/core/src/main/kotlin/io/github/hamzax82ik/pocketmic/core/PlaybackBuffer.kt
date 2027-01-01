@@ -47,6 +47,7 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
     private var dropped = 0L
     private var played = 0L
     private var calm = 0L
+    private var sinceStart = 0L
     private var afterGap = false                // it ran dry, and nothing has arrived since
     private var dry = 0                         // pairs of silence since then
     private var targetBefore = 0                // the reserve that was not enough
@@ -124,6 +125,7 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
             skip(n)
             played += n
             calm += n
+            sinceStart += n
             lowest.add(count)
             if (i < end) {
                 // Ran dry. Wait for more, and hold back a little more next time.
@@ -132,7 +134,8 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
                 calm = 0
                 lowest.clear()
                 targetBefore = target
-                afterGap = true
+                // Right after the start both programs are still warming up. That says nothing about the network.
+                afterGap = sinceStart > WARM_UP
                 target = minOf(pairs(options.maxTargetMs), target + pairs(10))
             } else if (calm > MINUTE) {
                 calm = 0
@@ -173,6 +176,7 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
         lastRight = 0f
         playing = false
         calm = 0
+        sinceStart = 0
         afterGap = false                        // silence after Mute says nothing about the network
         dry = 0
         lowest.clear()
@@ -188,6 +192,7 @@ class PlaybackBuffer(private val stream: Long, open: Boolean, private val option
         const val PER_MS = SoundFrame.RATE / 1000
         const val FADE = 96                     // 2 ms, removes clicks
         const val MINUTE = 60L * SoundFrame.RATE
+        const val WARM_UP = 2L * SoundFrame.RATE
 
         fun pairs(ms: Int) = ms * PER_MS
     }

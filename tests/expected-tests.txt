@@ -11,7 +11,7 @@ core DiscoveryTest 3
 core MarkerAudit 2
 core MicSessionTest 18
 core MuteTimingTest 8
-core NetworkTest 6
+core NetworkTest 7
 core PlaybackBufferTest 8
 core ProtocolTest 8
 core ReadBoundaryAudit 1
@@ -45,7 +45,7 @@ windows DriftTests 2
 windows FactsTests 5
 windows KeptNameTests 2
 windows MuteBoundaryTests 6
-windows NetworkTests 8
+windows NetworkTests 9
 windows OwnershipTests 10
 windows ProtocolTests 20
 windows SecurityTests 13

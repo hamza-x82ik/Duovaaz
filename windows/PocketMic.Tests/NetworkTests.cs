@@ -34,7 +34,7 @@ public class NetworkTests(ITestOutputHelper log)
         return pauses;
     }
 
-    private static Result Play(List<(int At, int Length)> pauses, JitterOptions options)
+    private static Result Play(List<(int At, int Length)> pauses, JitterOptions options, int seconds = Seconds)
     {
         var random = new Random(5);
         var buffer = new JitterBuffer(48000, options);
@@ -52,7 +52,7 @@ public class NetworkTests(ITestOutputHelper log)
             return last = Math.Max(last, at);
         }
         int due = Arrival(0);
-        for (int tick = 0; tick < Seconds * 100; tick++)
+        for (int tick = 0; tick < seconds * 100; tick++)
         {
             while (due <= tick * 10)
             {
@@ -64,7 +64,7 @@ public class NetworkTests(ITestOutputHelper log)
             depth += buffer.Stats.DepthMs;
         }
         var s = buffer.Stats;
-        return new Result(s.Underflows, silent, s.DroppedSamples / 48.0, depth / (Seconds * 100), s.TargetMs);
+        return new Result(s.Underflows, silent, s.DroppedSamples / 48.0, depth / (seconds * 100), s.TargetMs);
     }
 
     [Fact]
@@ -114,6 +114,17 @@ public class NetworkTests(ITestOutputHelper log)
         Assert.InRange(result.TargetMs, 40, 50);
     }
 
+    /// <summary>Both programs are still warming up then. Found by the end-to-end test, which allows at most 100 ms.</summary>
+    [Fact]
+    public void A_hiccup_right_after_the_start_does_not_raise_the_delay_for_minutes()
+    {
+        var result = Play([(300, 100)], JitterOptions.LearningWiFi, seconds: 30);
+        Assert.Equal(1, result.Gaps);
+        Assert.InRange(result.TargetMs, 40, 50);
+        Assert.InRange(result.DelayMs, 0, 60);
+        log.WriteLine($"MEASURED a hiccup at the start. {result}");
+    }
+
     [Fact]
     public void A_pause_is_blamed_on_the_right_side()
     {
@@ -145,6 +156,7 @@ public class NetworkTests(ITestOutputHelper log)
         Array.Fill(pcm, (byte)16);
         var block = new float[480];
         for (int i = 0; i < 4; i++) buffer.Write(pcm);
+        for (int i = 0; i < 300; i++) { buffer.Read(block); buffer.Write(pcm); }   // after the start, where pauses are learned
         for (int i = 0; i < 6; i++) buffer.Read(block);          // runs dry, so the reserve becomes 50 ms
         buffer.SetMuted(true);
         buffer.SetMuted(false);
