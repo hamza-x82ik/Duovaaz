@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Security;
 using System.Security.Authentication;
 using PocketMic.Core.Audio;
@@ -14,7 +15,7 @@ public enum ReceiverState { Waiting, Live, Muted }
 /// <summary>A snapshot of the current or most recent connection, for the UI and diagnostics.</summary>
 public sealed record SessionInfo(
     string DeviceName, TransportKind Transport, int SampleRate, DateTimeOffset ConnectedAt,
-    long Frames, long MissingFrames, double RoundTripMs, JitterStats Buffer);
+    long Frames, long MissingFrames, double RoundTripMs, JitterStats Buffer, DeliveryPauses Pauses);
 
 /// <summary>
 /// Speaks the Duovaaz protocol with one phone at a time. It does not know
@@ -359,6 +360,7 @@ public sealed class ReceiverServer(
         SslStream tls, string deviceId, string deviceName, TransportKind kind, AudioFormat format, bool muted,
         Action changed, Action<uint>? arrived) : Connection(tls, deviceId, deviceName, kind)
     {
+        private readonly DeliveryWatch _delivery = new();
         private long _frames, _missing;
         private uint _expected;
 
@@ -369,14 +371,14 @@ public sealed class ReceiverServer(
         private static JitterBuffer CreateBuffer(TransportKind kind, AudioFormat format, bool muted)
         {
             var buffer = new JitterBuffer(format.SampleRate,
-                kind == TransportKind.Bluetooth ? JitterOptions.LearningBluetooth : JitterOptions.LearningWiFi);
+                kind == TransportKind.Bluetooth ? JitterOptions.Bluetooth : JitterOptions.LearningWiFi);
             buffer.SetMuted(muted);
             return buffer;
         }
 
         public SessionInfo Snapshot() => new(
             DeviceName, Transport, format.SampleRate, ConnectedAt,
-            Interlocked.Read(ref _frames), Interlocked.Read(ref _missing), RoundTripMs, Buffer.Stats);
+            Interlocked.Read(ref _frames), Interlocked.Read(ref _missing), RoundTripMs, Buffer.Stats, _delivery.Pauses);
 
         protected override void Receive(Frame frame)
         {
@@ -390,11 +392,13 @@ public sealed class ReceiverServer(
                     _expected = header.Sequence + 1;
                     arrived?.Invoke(header.Sequence);
                     Interlocked.Increment(ref _frames);
+                    _delivery.Arrived(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
                     if (!Muted) Buffer.Write(pcm);
                     break;
                 case MessageType.Mute:
                     Muted = MessageJson.Decode(frame, MessageJson.Default.MuteMessage).Muted;
                     Buffer.SetMuted(Muted);
+                    _delivery.Restart();
                     changed();
                     break;
                 default:

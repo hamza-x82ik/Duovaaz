@@ -13,9 +13,6 @@ public sealed record JitterOptions(int StartMs, int MaxTargetMs, int CapMs)
 
     /// <summary>For real Wi-Fi. It starts with the same 40 ms, and holds back more only after pauses of that length happened.</summary>
     public static readonly JitterOptions LearningWiFi = new(40, 200, 300);
-
-    /// <summary>The same for Bluetooth.</summary>
-    public static readonly JitterOptions LearningBluetooth = new(60, 250, 350);
 }
 
 public readonly record struct JitterStats(

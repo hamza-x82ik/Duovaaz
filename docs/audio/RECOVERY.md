@@ -1,6 +1,6 @@
 # Recovery: back to the version that works
 
-Nothing here needs GitHub. Commands are for PowerShell, in the `PocketMic` folder.
+Nothing here needs GitHub. Commands are for PowerShell, in the main folder of the project.
 A copy of this file is in `dist/baseline-1.0.0/`, in case the repository itself is broken.
 
 ## First: is anything broken at all?

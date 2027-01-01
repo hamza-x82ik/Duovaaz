@@ -115,6 +115,29 @@ public class NetworkTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void A_pause_is_blamed_on_the_right_side()
+    {
+        var watch = new DeliveryWatch();
+        double now = 0;
+        void Frames(int count, double apart) { for (int i = 0; i < count; i++) watch.Arrived(now += apart); }
+        Frames(100, 10);
+        Assert.Equal(new DeliveryPauses(), watch.Pauses);
+        now += 110;                                            // 120 ms late, and then everything at once
+        Frames(12, 0.1);
+        Frames(50, 10);
+        Assert.Equal(1, watch.Pauses.Network);
+        Assert.InRange(watch.Pauses.LongestNetworkMs, 105, 125);
+        now += 70;                                             // nothing is made up for
+        Frames(50, 10);
+        Assert.Equal(1, watch.Pauses.Sender);
+        Assert.InRange(watch.Pauses.LongestSenderMs, 75, 85);
+        watch.Restart();                                       // muted for five seconds
+        now += 5000;
+        Frames(50, 10);
+        Assert.Equal((1, 1), (watch.Pauses.Network, watch.Pauses.Sender));
+    }
+
+    [Fact]
     public void Silence_after_Mute_is_not_mistaken_for_a_pause_of_the_network()
     {
         var buffer = new JitterBuffer(48000, JitterOptions.LearningWiFi);

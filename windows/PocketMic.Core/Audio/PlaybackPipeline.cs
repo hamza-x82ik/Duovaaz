@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace PocketMic.Core.Audio;
 
 /// <summary>Peak and average level of the most recent block, from 0 to 1.</summary>
@@ -20,6 +22,8 @@ public sealed class PlaybackPipeline
     private float _gain = 1;
     private AudioLevel _level;
     private Tone? _tone;
+    private long _lastRead;
+    private double _longestWaitMs;
 
     private sealed class Tone(double frequency, float amplitude, double seconds)
     {
@@ -73,6 +77,8 @@ public sealed class PlaybackPipeline
 
     public void Attach(JitterBuffer buffer)
     {
+        Volatile.Write(ref _lastRead, 0);
+        Volatile.Write(ref _longestWaitMs, 0);
         lock (_streamLock) _stream = Create(buffer);
     }
 
@@ -89,8 +95,18 @@ public sealed class PlaybackPipeline
     /// <summary>Current clock correction in parts per million.</summary>
     public double CorrectionPpm => (_stream?.Resampler.Correction ?? 0) * 1e6;
 
+    /// <summary>The longest time in this session in which the sound device asked for nothing. Normal is about 10 ms.</summary>
+    public double LongestWaitMs => Volatile.Read(ref _longestWaitMs);
+
+    private void MeasureWait()
+    {
+        long now = Stopwatch.GetTimestamp(), before = Interlocked.Exchange(ref _lastRead, now);
+        if (before != 0) Volatile.Write(ref _longestWaitMs, Math.Max(_longestWaitMs, Stopwatch.GetElapsedTime(before, now).TotalMilliseconds));
+    }
+
     public void Read(Span<float> output)
     {
+        MeasureWait();
         if (Volatile.Read(ref _tone) is { } tone)
         {
             if (!tone.Fill(output, OutputRate)) Interlocked.CompareExchange(ref _tone, null, tone);
