@@ -4,6 +4,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added: better sound (branch `feature/audio-enhancements`)
+
+- **Fewer cuts:** both apps learn how long the pauses of your Wi-Fi are, and hold back only as much sound as that needs. On a
+  good network the delay stays the same.
+- **Volume Boost** in Speaker mode: up to 12 dB louder than the phone's own volume, up to 6 dB with headphones, without clipping.
+- **Movie** in Speaker mode: quiet voices louder, loud effects softer.
+- The details of the connection tell whether a cut came from the network, the other device or the sound device.
+- Corrected: the level meter of Speaker mode could show a value for a moment after Mute. The sound was already silent.
+
 ### Added: Speaker mode
 
 - **The phone can be a wireless speaker for the PC**, over Wi-Fi or a hotspot. Both apps ask how the phone should be

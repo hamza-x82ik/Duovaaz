@@ -1,7 +1,7 @@
 # Known issues
 
 - **Smart App Control blocks unsigned builds.** See [docs/SIGNING.md](docs/SIGNING.md).
-- **Nothing has been tested on physical devices yet.** See [STATUS.md](STATUS.md).
+- **The checklists for real devices have not been worked through yet.** See [STATUS.md](STATUS.md).
 - **VB-CABLE before version 3.5.2.0 has a security hole** ([CVE-2026-124019](https://nvd.nist.gov/vuln/detail/CVE-2026-124019)).
   Duovaaz does not check the version. See [docs/STORE.md](docs/STORE.md).
 - From 2027, Android will ask more of apps from outside Google Play. See
@@ -17,7 +17,9 @@
 - Networks that isolate clients cannot work. Use a hotspot or Bluetooth.
 - Mute silences everything that Duovaaz still holds. Sound that Windows or the
   sound device already took over, a few hundredths of a second, still plays.
-- TCP can pause on bad Wi-Fi. The pause becomes a short gap.
+- TCP can pause on bad Wi-Fi. The first pause becomes a short gap, then the apps hold back enough sound for the next ones, at
+  most 0.2 seconds on the PC and 0.25 on the phone. Longer pauses stay audible. The owner heard cuts of 1 to 1.5 seconds in
+  Speaker mode, and their cause is not proven, see docs/audio/AUDIO_DIAGNOSIS.md.
 - The first test APKs were signed with a new throwaway key each time. Android refuses to install
   a version with another key. docs/INSTALL_A32.md says which ones fit together. Uninstalling
   deletes the pairing. Releases with the permanent key will not have this problem.
@@ -47,12 +49,13 @@
   - The app asks Android for the phone speaker or the headphones, but does not check at the start whether Android really
     follows. The independent reviewer noted this. It has to be tried with real headphones, see C9 to C11 in
     docs/A32_CHECKLIST.md.
-  - **Open, cause not confirmed:** on 30 December 2026 the emulator test `fastSwitchesKeepBothDirectionsApart` failed once.
+  - **Corrected on `feature/audio-enhancements`, but the cause of the failed test is not confirmed:** on 30 December 2026 the emulator test `fastSwitchesKeepBothDirectionsApart` failed once.
     The phone still reported a sound level (0.0058 instead of 0) more than 0.03 seconds after Mute. A possible cause: the
     player notes the level only after it asked Android for the volume, so a slow answer brings an old value. An experiment
     with a pretend sound output that delays this answer gives the same late value, and that output stayed silent. This does
     not prove that the failed test had the same cause, and nobody has listened on a real phone. Step C4 of
-    docs/A32_CHECKLIST.md checks Mute by ear. Nothing is corrected, and the test stays as strict as it is.
+    docs/A32_CHECKLIST.md checks Mute by ear. The player now asks for the volume first and decides afterwards, and a new test
+    with a slow answer proves that. The old test stays as strict as it is.
   - After a lost connection the PC records again by itself for up to 60 seconds, because both users had agreed to this session.
 - If Android itself ends the microphone's service in the very moment in which the status changes, the notification
   could stay although the microphone is off. Found by reading the code, not reproduced. In Speaker mode this is corrected.

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 31 December 2026, version 0.1.0 (unreleased).
+Last updated: 1 January 2027, version 0.1.0 (unreleased).
 
 What the words mean:
 
@@ -9,7 +9,14 @@ What the words mean:
 - **Simulated**: tested with a synthetic tone or a simulated fault, not real hardware.
 - **Physically verified**: seen working on a real phone and PC.
 
-**Nothing has been physically verified yet.**
+**First use on real devices:** on 31 December 2026 the owner used the private Microsoft Store version with a Galaxy A32 and
+an HP ZBook. Pairing by QR code, the microphone and Speaker mode worked over Wi-Fi. They also heard short cuts in the sound,
+and Speaker mode was too quiet for films. This is the owner's report. The checklists have not been worked through, so the single
+points below stay "pending".
+
+**In work on the branch `feature/audio-enhancements`, not merged:** fewer cuts, Volume Boost and Movie. Simulated and
+auto-tested, not yet heard on a real phone. See [docs/audio](docs/audio/REGRESSION_RESULTS.md). The version that works is kept as
+`v1.0.0-working-baseline`, see [RECOVERY.md](docs/audio/RECOVERY.md).
 
 Everything is on `main` since 29 December 2026: the new name **Duovaaz** (formerly PocketMic, see
 [docs/RENAMING.md](docs/RENAMING.md)), the new interface with its own lock-screen page ([UI_REPORT.md](UI_REPORT.md)), and both
